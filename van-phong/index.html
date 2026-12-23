@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VANSILK – Văn phòng ảo</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+  :root { --nen:#f6f1ea; --the:#fff; --chu:#2b2420; --phu:#8a7d72; --vien:#e6dcd0; --chinh:#8c2f39; --xanh:#2f6b4f; --vang:#b7791f; --do:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--nen); font-family:"Be Vietnam Pro", system-ui, sans-serif; color:var(--chu); font-size:14px; }
+  header { position:sticky; top:0; z-index:5; background:var(--the); border-bottom:1px solid var(--vien); padding:10px 16px; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
+  .logo { font-family:"Playfair Display", serif; font-size:22px; letter-spacing:3px; color:var(--chinh); text-decoration:none; }
+  .chip { display:inline-flex; gap:6px; align-items:center; border:1px solid var(--vien); border-radius:999px; padding:5px 11px; background:#fff; font-size:13px; white-space:nowrap; }
+  .chip b { font-weight:700; } .chip.do { border-color:#f1c4c0; background:#fdf1f0; color:var(--do); } .chip.vang { border-color:#f2dfb6; background:#fff8e8; color:#8a5a0f; }
+  .gio { margin-left:auto; color:var(--phu); font-size:12px; }
+  .thu { background:#fde8e6; color:var(--do); padding:8px 16px; font-size:13px; } .an { display:none !important; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:14px; padding:14px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+  .san { background:#fbf8f3; border:1px solid var(--vien); border-radius:16px; overflow:hidden; position:relative; }
+  svg { width:100%; height:auto; display:block; touch-action:pan-y; }
+  .phong { cursor:pointer; } .phong:hover .mat { filter:brightness(1.04); } .phong.chon .mat { stroke:var(--chinh); stroke-width:3; }
+  .nhan rect { filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.18)); }
+  .ben { background:#fff; border:1px solid var(--vien); border-radius:16px; padding:14px; display:grid; gap:10px; align-content:start; }
+  .ben h2 { margin:0; font-size:17px; } .ben .mo { color:var(--phu); font-size:13px; margin:0; }
+  .ng { display:flex; gap:10px; align-items:center; padding:7px 0; border-bottom:1px solid var(--vien); }
+  .ng .cham { width:10px; height:10px; border-radius:50%; flex:none; } .ng small { color:var(--phu); display:block; }
+  .viec { border-radius:10px; padding:8px 10px; font-size:13px; } .viec.do { background:#fdf1f0; color:var(--do); } .viec.vang { background:#fff8e8; color:#8a5a0f; } .viec.xanh { background:#eef6f1; color:var(--xanh); }
+  .chuthich { display:flex; flex-wrap:wrap; gap:10px; padding:8px 12px; font-size:12px; color:var(--phu); border-top:1px solid var(--vien); background:#fff; }
+  .chuthich span::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:-1px; background:var(--c); }
+  .nut { border:1px solid var(--vien); background:#fff; border-radius:10px; padding:6px 10px; cursor:pointer; color:var(--chinh); font-weight:600; text-decoration:none; font-size:13px; }
+</style>
+</head>
+<body>
+<div id="thanhThu" class="thu an">⚠️ <b>BẢN CHẠY THỬ – SỐ LIỆU MẪU.</b> <a href="/van-phong/">Xem số thật (đăng nhập)</a></div>
+<header>
+  <a class="logo" href="/">VANSILK</a>
+  <span class="chip">🧵 Văn phòng ảo</span>
+  <span class="chip" id="cNv"></span>
+  <span class="chip" id="cDon"></span>
+  <span class="chip do" id="cKet"></span>
+  <span class="chip" id="cAnh"></span>
+  <span class="gio" id="gio"></span>
+  <button class="nut" id="nutTai" type="button">↻ Cập nhật</button>
+</header>
+<main>
+  <section class="san">
+    <svg id="sanVe" viewBox="180 40 1000 640" role="img" aria-label="Sơ đồ xưởng VANSILK nhìn nghiêng"></svg>
+    <div class="chuthich">
+      <span style="--c:#2f6b4f">Đã nối Zalo bot</span><span style="--c:#b9b0a6">Chưa nối Zalo</span>
+      <span style="--c:#b3261e">Kẹt / lỗi</span><span style="--c:#b7791f">Đang có việc</span><span style="--c:#7b5cc4">Claude (AI)</span>
+    </div>
+  </section>
+  <aside class="ben" id="ben"><h2>Bấm vào một phòng</h2><p class="mo">để xem ai đang ngồi, việc đang chờ, chỗ đang kẹt.</p></aside>
+</main>
+<script>
+const THU = new URLSearchParams(location.search).get("thu") === "1";
+const SUPABASE_URL = "https://vulszpepubwjgjfxqbed.supabase.co";
+const SUPABASE_KEY = "sb_publishable_ov_B2wedxoZymZQ-j7DKxA_LOkRqXxl";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" })[c]);
+const homNay = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+
+// ---- Mặt bằng: mỗi phòng một ô trên lưới (x,y,rộng,sâu), các ghế ngồi trong phòng ----
+const PHONG = [
+  { id:"gd",  ten:"Ban Giám đốc", x:0, y:0, w:4, h:3, mau:"#f3e6d3", ghe:["GD01","QL01"] },
+  { id:"kd",  ten:"Kinh doanh",   x:4, y:0, w:3, h:3, mau:"#f6dfe0", ghe:["SALE01"] },
+  { id:"kt",  ten:"Kỹ thuật & mẫu", x:7, y:0, w:4, h:3, mau:"#e4e6f3", ghe:["RAP01","MAYMAU01"] },
+  { id:"ai",  ten:"Điều phối · Claude", x:11, y:0, w:3, h:3, mau:"#ece4f8", ghe:["DP01"], ai:true },
+  { id:"ktoan", ten:"Kế toán – HCNS", x:0, y:3, w:4, h:3, mau:"#e2efe7", ghe:["KT01","HCNS01"] },
+  { id:"cat", ten:"Tổ cắt", x:4, y:3, w:4, h:3, mau:"#f5ead8", ghe:["CAT01","CAT02","PHU01"] },
+  { id:"qc",  ten:"QC – Sửa hàng", x:8, y:3, w:6, h:3, mau:"#e1eef3", ghe:["QC01","QC02","QC03","QC04","SUA01"] },
+  { id:"kho", ten:"Kho vải – phụ liệu", x:0, y:6, w:6, h:2.6, mau:"#efe7dc", ghe:[] },
+  { id:"vt",  ten:"Cổng vệ tinh", x:6, y:6, w:8, h:2.6, mau:"#e7efe0", ghe:[], san:true }
+];
+const S = 44, C = Math.cos(Math.PI / 6), N = Math.sin(Math.PI / 6), OX = 600, OY = 120;
+const iso = (x, y, z = 0) => [OX + (x - y) * C * S, OY + (x + y) * N * S - z * S];
+const pts = (a) => a.map((p) => p.join(",")).join(" ");
+let D = null, chon = null;
+
+// ---- Lấy số liệu ----
+async function laySoLieu() {
+  if (THU) return mau();
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const { data: s } = await sb.auth.getSession();
+  if (!s.session) { location.href = "/"; return null; }
+  const q = async (p) => { const { data, error } = await p; if (error) console.warn(error.message); return data || []; };
+  const hn = homNay();
+  const [nv, lk, tin, don, gm, qc, ton] = await Promise.all([
+    q(sb.from("nhan_vien").select("ma_nv,ho_ten,chuc_vu,trang_thai").eq("trang_thai", "dang_lam")),
+    q(sb.from("zalo_lien_ket").select("ma_nv")),
+    q(sb.from("zalo_tin").select("ma_nv,loai,tao_luc").gte("tao_luc", hn + "T00:00:00+07:00")),
+    q(sb.from("don_hang").select("ma_don,ten_khach,san_pham,so_luong,chang,vao_chang_luc,han_giao,da_thu_du,uu_tien").eq("hoan_tat", false)),
+    q(sb.from("giao_may").select("so_luong_giao,so_dat,han_tra,ve_tinh(ma,ten)")),
+    q(sb.from("qc_lan").select("so_nhan,so_dat,so_sua,hu_may,hu_xuong").eq("ngay", hn)),
+    q(sb.from("ton_kho").select("ma_vai,ma_mau,ten,ton"))
+  ]);
+  return { nv, lk, tin, don, gm, qc, ton };
+}
+
+function mau() {
+  $("thanhThu").classList.remove("an");
+  const ten = { GD01:"Sếp Vân", QL01:"Sếp Huy", SALE01:"Sale", RAP01:"Rập", MAYMAU01:"May mẫu", DP01:"Điều phối", KT01:"Kế toán", HCNS01:"HCNS",
+    CAT01:"Thợ cắt 1", CAT02:"Thợ cắt 2", PHU01:"Thợ phụ", QC01:"QC 1", QC02:"QC 2", QC03:"QC 3", QC04:"QC 4", SUA01:"Thợ sửa" };
+  const d = (n) => new Date(Date.now() - n * 864e5).toISOString();
+  return {
+    nv: Object.keys(ten).map((m) => ({ ma_nv:m, ho_ten:ten[m] })),
+    lk: ["GD01","QC01","QC02","CAT01"].map((m) => ({ ma_nv:m })),
+    tin: [{ ma_nv:"QC01", loai:"image" }, { ma_nv:"CAT01", loai:"image" }, { ma_nv:"GD01", loai:"text" }],
+    don: [
+      { ma_don:"TPDAM200", ten_khach:"LAMELA", san_pham:"Đầm Vicky", so_luong:120, chang:7, vao_chang_luc:d(1), han_giao:"2026-12-30" },
+      { ma_don:"TPCV22", ten_khach:"Tiên Phạm", san_pham:"Chân váy ren", so_luong:40, chang:2, vao_chang_luc:d(5) },
+      { ma_don:"TPAO15", ten_khach:"Mộc Lan", san_pham:"Áo sơ mi lụa", so_luong:60, chang:1, vao_chang_luc:d(0) },
+      { ma_don:"TPDAM190", ten_khach:"Hà My", san_pham:"Đầm suông", so_luong:80, chang:11, vao_chang_luc:d(6), da_thu_du:false }
+    ],
+    gm: [{ so_luong_giao:120, so_dat:30, han_tra:"2026-12-22", ve_tinh:{ ma:"XM7" } }, { so_luong_giao:50, so_dat:50, ve_tinh:{ ma:"XM9" } }],
+    qc: [{ so_nhan:40, so_dat:36, so_sua:3, hu_may:1, hu_xuong:0 }],
+    ton: [{ ma_vai:"L01", ma_mau:"73", ten:"Lụa đỏ rượu", ton:88.8 }, { ma_vai:"L01", ma_mau:"39", ten:"Lụa nâu", ton:-4 }]
+  };
+}
+
+// ---- Tính tình trạng từng phòng từ số liệu ----
+function tinhTrang(d) {
+  const noi = new Set(d.lk.map((r) => r.ma_nv));
+  const tinTheo = {}; d.tin.forEach((t) => { if (t.ma_nv) tinTheo[t.ma_nv] = (tinTheo[t.ma_nv] || 0) + 1; });
+  const ngayDung = (r) => Math.floor((Date.now() - new Date(r.vao_chang_luc)) / 864e5);
+  const ket = d.don.filter((r) => r.chang < 11 && ngayDung(r) > 3);
+  const trong = (a, b) => d.don.filter((r) => r.chang >= a && r.chang <= b);
+  const qc = d.qc.reduce((s, r) => ({ nhan: s.nhan + r.so_nhan, dat: s.dat + r.so_dat }), { nhan: 0, dat: 0 });
+  const thieu = d.ton.filter((r) => Number(r.ton) <= 0);
+  const oVt = d.gm.reduce((s, r) => s + Math.max(0, r.so_luong_giao - r.so_dat), 0);
+  const treVt = d.gm.filter((r) => r.han_tra && r.han_tra < homNay() && r.so_dat < r.so_luong_giao);
+  const chuaThu = d.don.filter((r) => r.chang >= 10 && !r.da_thu_du);
+  const v = (loai, chu) => ({ loai, chu });
+  const ds = (arr) => arr.map((r) => r.ma_don + " · " + (r.san_pham || r.ten_khach) + " (chặng " + r.chang + ", đứng " + ngayDung(r) + " ngày)");
+  const viec = {
+    gd: [ket.length ? v("do", "Kẹt: " + ket.length + " đơn đứng quá 3 ngày") : v("xanh", "Không đơn nào kẹt quá 3 ngày")],
+    kd: [v(trong(1, 1).length ? "vang" : "xanh", "Nhận đơn: " + trong(1, 1).length + " đơn"), v("vang", "Giao khách / phản hồi: " + trong(10, 12).length + " đơn")],
+    kt: [v(trong(2, 4).length ? "vang" : "xanh", "Rập – mẫu – duyệt: " + trong(2, 4).length + " đơn")].concat(ket.filter((r) => r.chang >= 2 && r.chang <= 4).length ? [v("do", "Kẹt ở khâu mẫu: " + ket.filter((r) => r.chang >= 2 && r.chang <= 4).length + " đơn")] : []),
+    ai: [v("vang", "Điều phối: " + trong(5, 7).length + " đơn đang chạy SX"), v("xanh", "Bot đã nhận " + d.tin.length + " tin/ảnh hôm nay")],
+    ktoan: [v(chuaThu.length ? "do" : "xanh", "Chưa thu đủ tiền: " + chuaThu.length + " đơn")],
+    cat: [v(trong(5, 6).length ? "vang" : "xanh", "Chờ cắt / đã cắt: " + trong(5, 6).length + " đơn")],
+    qc: [v(qc.nhan ? "vang" : "xanh", "QC hôm nay: nhận " + qc.nhan + ", đạt " + qc.dat + (qc.nhan ? " (" + Math.round(qc.dat / qc.nhan * 100) + "%)" : ""))],
+    kho: [v(thieu.length ? "do" : "xanh", thieu.length ? "Thiếu / âm kho: " + thieu.map((r) => r.ma_vai + (r.ma_mau ? "-" + r.ma_mau : "")).join(", ") : "Không mã nào âm kho"), v("vang", d.ton.length + " mã vật tư đang theo dõi")],
+    vt: [v(oVt ? "vang" : "xanh", "Hàng đang ở vệ tinh: " + oVt + " cái"), treVt.length ? v("do", "Quá hạn trả: " + treVt.map((r) => r.ve_tinh && r.ve_tinh.ma).join(", ")) : v("xanh", "Không vệ tinh nào trễ hạn")]
+  };
+  const chiTiet = { gd: ds(ket), kd: ds(trong(1, 1).concat(trong(10, 12))), kt: ds(trong(2, 4)), ai: ds(trong(5, 7)), ktoan: ds(chuaThu), cat: ds(trong(5, 6)), qc: [], kho: thieu.map((r) => r.ma_vai + "-" + r.ma_mau + " " + (r.ten || "") + ": tồn " + r.ton), vt: d.gm.filter((r) => r.so_dat < r.so_luong_giao).map((r) => (r.ve_tinh ? r.ve_tinh.ma : "?") + ": còn " + (r.so_luong_giao - r.so_dat) + " cái" + (r.han_tra ? ", hạn " + r.han_tra : "")) };
+  return { noi, tinTheo, ket, viec, chiTiet };
+}
+
+// ---- Vẽ ----
+function hop(x, y, w, h, z, mau, cls) {
+  const a = iso(x, y, z), b = iso(x + w, y, z), c = iso(x + w, y + h, z), dd = iso(x, y + h, z);
+  const a0 = iso(x + w, y, 0), b0 = iso(x + w, y + h, 0), c0 = iso(x, y + h, 0);
+  return `<polygon points="${pts([b, c, b0, a0])}" fill="${mau}" style="filter:brightness(.82)"/>` +
+         `<polygon points="${pts([dd, c, b0, c0])}" fill="${mau}" style="filter:brightness(.9)"/>` +
+         `<polygon class="${cls || ""}" points="${pts([a, b, c, dd])}" fill="${mau}"/>`;
+}
+function nguoi(x, y, mau, ma, sang, ai) {
+  const [px, py] = iso(x, y, 0);
+  const than = ai ? "#7b5cc4" : mau;
+  return `<g><title>${esc(ma)}</title><ellipse cx="${px}" cy="${py}" rx="11" ry="5" fill="rgba(0,0,0,.12)"/>` +
+    `<rect x="${px - 7}" y="${py - 26}" width="14" height="20" rx="6" fill="${than}"/>` +
+    `<circle cx="${px}" cy="${py - 32}" r="7" fill="#f1d3bd" stroke="${than}" stroke-width="1.5"/>` +
+    `<circle cx="${px + 9}" cy="${py - 38}" r="4.5" fill="${sang ? "#2f6b4f" : "#b9b0a6"}" stroke="#fff" stroke-width="1.5"/>` +
+    `<text x="${px}" y="${py + 14}" text-anchor="middle" font-size="10" font-weight="600" fill="#4a3f38">${esc(ma)}</text></g>`;
+}
+function nhan(x, y, chu, loai) {
+  const w = Math.max(70, chu.length * 6.6 + 22), mau = { do:"#b3261e", vang:"#b7791f", xanh:"#2f6b4f", ten:"#2b2420" }[loai] || "#2b2420";
+  const nen = loai === "ten" ? "#fff" : { do:"#fdf1f0", vang:"#fff8e8", xanh:"#eef6f1" }[loai];
+  return `<g class="nhan"><rect x="${x - w / 2}" y="${y - 12}" width="${w}" height="22" rx="11" fill="${nen}" stroke="${mau}" stroke-opacity=".45"/>` +
+    `<circle cx="${x - w / 2 + 11}" cy="${y - 1}" r="3.5" fill="${mau}"/><text x="${x - w / 2 + 19}" y="${y + 3}" font-size="11.5" font-weight="${loai === "ten" ? 700 : 500}" fill="${mau}">${esc(chu)}</text></g>`;
+}
+
+function ve() {
+  const t = tinhTrang(D);
+  const tenNv = {}; D.nv.forEach((r) => tenNv[r.ma_nv] = r.ho_ten);
+  let s = "";
+  // tường sau
+  const tg = iso(0, 0, 1.4), tg2 = iso(14, 0, 1.4), tg3 = iso(0, 8.6, 1.4);
+  s += `<polygon points="${pts([iso(0,0,0), iso(14,0,0), tg2, tg])}" fill="#e9e1d6"/><polygon points="${pts([iso(0,0,0), iso(0,8.6,0), tg3, tg])}" fill="#ddd3c6"/>`;
+  s += hop(-0.2, -0.2, 14.4, 9, 0.25, "#d8cdbf");
+  const nhanSau = [];
+  PHONG.forEach((p) => {
+    const viec = t.viec[p.id] || [];
+    const ket = viec.some((v) => v.loai === "do");
+    s += `<g class="phong${chon === p.id ? " chon" : ""}" data-id="${p.id}" tabindex="0" role="button" aria-label="${esc(p.ten)}">`;
+    s += hop(p.x + 0.08, p.y + 0.08, p.w - 0.16, p.h - 0.16, 0.12, p.mau, "mat");
+    if (!p.san) { // vách thấp + bàn
+      s += `<polygon points="${pts([iso(p.x+.08,p.y+.08,.12), iso(p.x+p.w-.08,p.y+.08,.12), iso(p.x+p.w-.08,p.y+.08,.55), iso(p.x+.08,p.y+.08,.55)])}" fill="#fff" opacity=".55"/>`;
+    }
+    if (p.id === "kho") for (let i = 0; i < 4; i++) s += hop(p.x + 0.6 + i * 1.3, p.y + 0.5, 0.9, 0.7, 0.6 + (i % 2) * 0.3, "#c9a27e");
+    if (p.id === "vt") { s += hop(p.x + 0.6, p.y + 0.6, 1.6, 1, 0.5, "#9fb98a"); s += hop(p.x + 5.2, p.y + 1.1, 1.4, 0.9, 0.4, "#c9a27e"); }
+    if (p.id === "cat") s += hop(p.x + 0.7, p.y + 1.1, 2.6, 0.9, 0.45, "#e9dcc6");
+    const n = p.ghe.length;
+    p.ghe.forEach((ma, i) => {
+      const col = n > 3 ? i % 3 : i, row = n > 3 ? Math.floor(i / 3) : 0;
+      const gx = p.x + 0.9 + col * ((p.w - 1.4) / Math.max(1, Math.min(n, 3) - (n > 1 ? 1 : 0)) || 0) * (n > 1 ? 1 : 0) + (n === 1 ? p.w / 2 - 0.9 : 0);
+      const gy = p.y + (n > 3 ? 1.1 + row * 1.2 : 1.7);
+      if (!p.ai) s += hop(gx - 0.35, gy - 0.75, 0.7, 0.4, 0.35, "#b08968");
+      s += nguoi(gx, gy, "#8c2f39", ma, t.noi.has(ma), p.ai);
+    });
+    s += `</g>`;
+    const top = iso(p.x + p.w / 2, p.y + p.h / 2, 1.5);
+    nhanSau.push(nhan(top[0], top[1], p.ten, "ten"));
+    const loi = viec.find((v) => v.loai === "do");
+    if (loi) nhanSau.push(nhan(top[0], top[1] + 25, "⚠ " + (loi.chu.length > 26 ? loi.chu.slice(0, 25) + "…" : loi.chu), "do"));
+  });
+  s += nhanSau.join("");
+  $("sanVe").innerHTML = s;
+  $("sanVe").querySelectorAll(".phong").forEach((g) => {
+    const mo = () => { chon = g.dataset.id; ve(); moBen(); };
+    g.addEventListener("click", mo); g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); mo(); } });
+  });
+  const tongNv = D.nv.filter((r) => r.ma_nv !== "DP01").length, daNoi = D.nv.filter((r) => t.noi.has(r.ma_nv)).length;
+  $("cNv").innerHTML = "👥 Nối Zalo <b>" + daNoi + "/" + tongNv + "</b>";
+  $("cDon").innerHTML = "📦 Đơn đang chạy <b>" + D.don.length + "</b>";
+  $("cKet").innerHTML = "⛔ Kẹt <b>" + t.ket.length + "</b>"; $("cKet").className = "chip" + (t.ket.length ? " do" : "");
+  $("cAnh").innerHTML = "📷 Tin/ảnh hôm nay <b>" + D.tin.length + "</b>";
+  $("gio").textContent = "Cập nhật " + new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+}
+
+function moBen() {
+  const p = PHONG.find((x) => x.id === chon); if (!p) return;
+  const t = tinhTrang(D); const tenNv = {}; D.nv.forEach((r) => tenNv[r.ma_nv] = r.ho_ten);
+  let h = `<button class="nut" type="button" id="veTong">← Tổng quan</button><h2>${esc(p.ten)}</h2>`;
+  h += (t.viec[p.id] || []).map((v) => `<div class="viec ${v.loai}">${esc(v.chu)}</div>`).join("");
+  if (p.ghe.length) h += `<div>` + p.ghe.map((m) => `<div class="ng"><span class="cham" style="background:${p.ai ? "#7b5cc4" : t.noi.has(m) ? "#2f6b4f" : "#b9b0a6"}"></span><div><b>${esc(m)}</b> · ${esc(tenNv[m] || "")}<small>${p.ai ? "Claude điều phối thay người" : t.noi.has(m) ? "Đã nối Zalo · " + (t.tinTheo[m] || 0) + " tin/ảnh hôm nay" : "Chưa đăng ký Bot VANSILK"}</small></div></div>`).join("") + `</div>`;
+  const ct = t.chiTiet[p.id] || [];
+  if (ct.length) h += `<p class="mo"><b>Chi tiết</b></p>` + ct.map((x) => `<div class="viec vang">${esc(x)}</div>`).join("");
+  const link = { gd:"/don-hang/", kd:"/don-hang/", kt:"/don-hang/", cat:"/kho/", kho:"/kho/", qc:"/bao-cao-qc/", vt:"/gia-cong/", ktoan:"/don-hang/" }[p.id];
+  if (link) h += `<a class="nut" href="${link}${THU ? "?thu=1" : ""}">Mở trang chi tiết →</a>`;
+  $("ben").innerHTML = h;
+  $("veTong").addEventListener("click", () => { chon = null; ve(); tongQuan(); });
+}
+
+function tongQuan() {
+  const t = tinhTrang(D);
+  let h = "<h2>Tình hình hôm nay</h2><p class='mo'>Bấm vào một phòng để xem ai đang ngồi và chi tiết.</p>";
+  PHONG.forEach((p) => { const v = t.viec[p.id] || []; const loi = v.find((x) => x.loai === "do");
+    h += "<div class='viec " + (loi ? "do" : (v[0] || {}).loai || "xanh") + "' style='cursor:pointer' data-p='" + p.id + "'><b>" + esc(p.ten) + "</b> · " + esc((loi || v[0] || { chu: "" }).chu) + "</div>"; });
+  $("ben").innerHTML = h;
+  $("ben").querySelectorAll("[data-p]").forEach((e) => e.addEventListener("click", () => { chon = e.dataset.p; ve(); moBen(); }));
+}
+async function tai() { const d = await laySoLieu(); if (!d) return; D = d; ve(); chon ? moBen() : tongQuan(); }
+$("nutTai").addEventListener("click", tai);
+tai(); setInterval(tai, 120000);
+</script>
+</body>
+</html>
