@@ -57,6 +57,17 @@
       <a href="/bao-cao-qc/" style="display:block;margin-top:12px;padding:13px;border-radius:10px;border:1px solid var(--vien);color:var(--chinh);font-weight:600;text-decoration:none;text-align:center">Báo cáo QC theo người – theo ngày</a>
       <a href="/kho/" style="display:block;margin-top:12px;padding:13px;border-radius:10px;border:1px solid var(--vien);color:var(--chinh);font-weight:600;text-decoration:none;text-align:center">Kho vải – ren – phụ liệu</a>
       <a href="/nhan-vien/" id="linkNV" class="an" style="display:block;margin-top:12px;padding:13px;border-radius:10px;border:1px solid var(--vien);color:var(--chinh);font-weight:600;text-decoration:none;text-align:center">Quản lý nhân viên</a>
+      <details id="khuDoiMK" style="margin-top:16px;border:1px solid var(--vien);border-radius:10px;padding:10px 12px">
+        <summary style="cursor:pointer;font-weight:600;color:var(--chinh)">Đổi mật khẩu</summary>
+        <form id="formDoiMK" style="margin-top:8px">
+          <label for="mkMoi">Mật khẩu mới (ít nhất 6 ký tự)</label>
+          <input id="mkMoi" type="password" autocomplete="new-password" minlength="6" required>
+          <label for="mkMoi2">Gõ lại mật khẩu mới</label>
+          <input id="mkMoi2" type="password" autocomplete="new-password" minlength="6" required>
+          <button id="nutDoiMK" type="submit">Lưu mật khẩu mới</button>
+          <p id="tbDoiMK" class="thongbao"></p>
+        </form>
+      </details>
       <button id="nutDangXuat" class="phu-btn" type="button">Đăng xuất</button>
     </section>
   </main>
@@ -91,6 +102,18 @@
     $("nutDangNhap").disabled = false; $("nutDangNhap").textContent = "Đăng nhập";
     if (error) { baoLoi("Sai mã nhân viên hoặc mật khẩu."); return; }
     await taiHoSo(data.user);
+  });
+  $("formDoiMK").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const a = $("mkMoi").value, b = $("mkMoi2").value, tb = $("tbDoiMK");
+    if (a.length < 6) { tb.textContent = "Mật khẩu cần ít nhất 6 ký tự."; tb.className = "thongbao loi"; return; }
+    if (a !== b) { tb.textContent = "Hai lần gõ chưa giống nhau."; tb.className = "thongbao loi"; return; }
+    $("nutDoiMK").disabled = true;
+    const { error } = await sb.auth.updateUser({ password: a });
+    $("nutDoiMK").disabled = false;
+    if (error) { tb.textContent = "Chưa đổi được: " + error.message; tb.className = "thongbao loi"; return; }
+    $("mkMoi").value = ""; $("mkMoi2").value = "";
+    tb.textContent = "Đã đổi mật khẩu. Lần sau đăng nhập dùng mật khẩu mới."; tb.className = "thongbao";
   });
   $("nutDangXuat").addEventListener("click", async () => {
     await sb.auth.signOut();
