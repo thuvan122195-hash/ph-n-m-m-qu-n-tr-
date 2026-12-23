@@ -14,7 +14,8 @@ module.exports = async (req, res) => {
       co_khoang_trang: /\s/.test(t), co_ngoac_kep: /["']/.test(t), la_duong_link: /^https?:/i.test(t.trim()) };
     // Kiểm mã Supabase: chỉ báo đọc được bao nhiêu ghế, không lộ mã.
     const sk = String(process.env.SUPABASE_SECRET_KEY || "").trim();
-    let supa = { co_ma: !!sk, dung_dang: sk.startsWith("sb_secret_") };
+    let supa = { co_ma: !!sk, dung_dang: sk.startsWith("sb_secret_"), do_dai: sk.length,
+      giong: sk.startsWith("sb_publishable_") ? "mã publishable (sai)" : /^\d+:/.test(sk) ? "mã bot Zalo (sai)" : sk.includes("•") || sk.includes("*") ? "bản bị che dấu chấm (sai)" : sk.startsWith("eyJ") ? "mã kiểu cũ" : "khác" };
     if (sk) {
       const r = await fetch("https://vulszpepubwjgjfxqbed.supabase.co/rest/v1/nhan_vien?select=ma_nv", { headers: { apikey: sk, Authorization: "Bearer " + sk } });
       const d = await r.json().catch(() => null);
