@@ -37,7 +37,7 @@ module.exports = async (req, res) => {
     const ma = lk.length ? lk[0].ma_nv : null;
     await db("zalo_tin", { method: "POST", body: { zalo_id: zaloId, ma_nv: ma, loai: coAnh ? "image" : (text ? "text" : "khac"), noi_dung: text || null, anh_url: msg.photo_url || null } });
 
-    const m = boDau(text).toLowerCase().match(/^dang\s*ky\s+([a-z0-9_.-]+)/);
+    const m = boDau(text).toLowerCase().match(/^(?:dang\s*k[yi]|dk)\s*:?\s+([a-z0-9_.-]+)/);
     if (m) return await traLoi(chatId, await dangKy(zaloId, tenZalo, m[1].toUpperCase())), res.status(200).json({ ok: true });
 
     if (!ma) {
