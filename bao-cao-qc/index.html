@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<title>VANSILK – Báo cáo QC</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+  :root { --nen:#f6f1ea; --the:#ffffff; --chu:#2b2420; --phu:#8a7d72; --vien:#e6dcd0; --chinh:#8c2f39; --chinh-dam:#6f222b; --loi:#b3261e; --xanh:#2f6b4f; --vang:#9a6a00; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--nen); font-family:"Be Vietnam Pro", system-ui, sans-serif; color:var(--chu); font-size:14px; }
+  button, input, select { font:inherit; }
+  .an { display:none !important; }
+  header { position:sticky; top:0; z-index:5; background:var(--the); border-bottom:1px solid var(--vien); padding:10px 16px; display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; justify-content:space-between; }
+  .logo { font-family:"Playfair Display", serif; font-size:22px; letter-spacing:3px; color:var(--chinh); text-decoration:none; }
+  .hang { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .nut { border:0; border-radius:10px; padding:9px 14px; background:var(--chinh); color:#fff; font-weight:600; cursor:pointer; min-height:40px; text-decoration:none; display:inline-flex; align-items:center; }
+  .nut.phu { background:transparent; color:var(--chinh); border:1px solid var(--vien); }
+  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+  h1 { font-size:22px; margin:0; }
+  h2 { font-size:16px; margin:0 0 8px; }
+  .loc { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .loc label { display:flex; gap:6px; align-items:center; color:var(--phu); font-size:13px; }
+  select, input { padding:9px 12px; border:1px solid var(--vien); border-radius:10px; background:#fff; color:var(--chu); }
+  .tom { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .o { background:var(--the); border:1px solid var(--vien); border-radius:12px; padding:12px 14px; display:grid; gap:2px; }
+  .o span { color:var(--phu); font-size:12px; }
+  .o b { font-size:20px; font-variant-numeric:tabular-nums; }
+  .o.do b { color:var(--loi); } .o.xanh b { color:var(--xanh); } .o.vang b { color:var(--vang); }
+  .khung { background:var(--the); border:1px solid var(--vien); border-radius:12px; padding:12px 14px; }
+  .cuon { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:7px 8px; border-bottom:1px solid var(--vien); text-align:left; vertical-align:top; }
+  th { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--phu); white-space:nowrap; }
+  td.so { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td.ten { font-weight:600; white-space:nowrap; }
+  .tot { color:var(--xanh); font-weight:700; } .xau { color:var(--loi); font-weight:700; } .vua { color:var(--vang); font-weight:700; }
+  .ghichu { color:var(--phu); font-size:12px; }
+  .thu { background:#b3261e; color:#fff; padding:10px 16px; font-size:14px; }
+  .thu a { color:#fff; font-weight:700; text-decoration:underline; margin-left:6px; }
+  .loi { color:var(--loi); }
+  tr.tong td { font-weight:700; border-top:2px solid var(--vien); }
+</style>
+</head>
+<body>
+  <div id="thanhThu" class="thu an">⚠️ <b>BẢN CHẠY THỬ – KHÔNG LƯU.</b> Số ở đây là mẫu. <a href="/">Vào bản thật (đăng nhập)</a></div>
+  <header>
+    <div class="hang"><a class="logo" href="/">VANSILK</a><span class="ghichu" id="toi"></span></div>
+    <div class="hang">
+      <a class="nut phu" id="linkBang" href="/don-hang/">Bảng đơn hàng</a>
+      <a class="nut phu" id="linkGC" href="/gia-cong/">Tiền gia công</a>
+    </div>
+  </header>
+  <main>
+    <h1>Báo cáo QC theo người – theo ngày</h1>
+    <p class="ghichu">Lấy thẳng từ các lần QC ghi trên thẻ đơn (mục "Giao vệ tinh"). Không ai phải nhập lại. <b>Trả về vệ tinh</b> = cái phải sửa + cái hư (vệ tinh giữ lại để may lại cho đủ đơn).</p>
+    <div class="loc">
+      <label>Từ <input type="date" id="tuNgay"></label>
+      <label>Đến <input type="date" id="denNgay"></label>
+      <button class="nut phu" type="button" data-nhanh="0">Hôm nay</button>
+      <button class="nut phu" type="button" data-nhanh="1">Hôm qua</button>
+      <button class="nut phu" type="button" data-nhanh="7">7 ngày</button>
+      <button class="nut phu" type="button" data-nhanh="thang">Tháng này</button>
+      <select id="lNguoi"><option value="">Mọi người QC</option></select>
+      <select id="lVT"><option value="">Mọi vệ tinh</option></select>
+    </div>
+    <div class="tom" id="tom"></div>
+
+    <section class="khung">
+      <h2>Mỗi người QC làm được bao nhiêu</h2>
+      <div class="cuon"><table id="bangNguoi"></table></div>
+    </section>
+
+    <section class="khung">
+      <h2>Chất lượng từng vệ tinh</h2>
+      <p class="ghichu">Xếp từ tỉ lệ đạt thấp nhất lên — dòng trên cùng là chỗ cần nhắc trước.</p>
+      <div class="cuon"><table id="bangVT"></table></div>
+    </section>
+
+    <section class="khung">
+      <h2>Chi tiết từng lần kiểm</h2>
+      <div class="cuon"><table id="bangCT"></table></div>
+    </section>
+    <p class="loi" id="loiChung"></p>
+  </main>
+
+<script>
+(function () {
+  const SUPABASE_URL = "https://vulszpepubwjgjfxqbed.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_ov_B2wedxoZymZQ-j7DKxA_LOkRqXxl"; // khoá công khai, an toàn khi bảng đã bật RLS
+  const $ = (id) => document.getElementById(id);
+  const CHAY_THU = new URLSearchParams(location.search).has("thu");
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ngayVN = (s) => s ? s.split("-").reverse().join("/") : "";
+  const isoNgay = (d) => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); };
+  const pt = (a, b) => b ? Math.round(a * 1000 / b) / 10 : null;
+  const mauPT = (p) => p == null ? "" : p >= 95 ? "tot" : p >= 85 ? "vua" : "xau";
+  const hienPT = (p) => p == null ? "–" : `<span class="${mauPT(p)}">${p}%</span>`;
+
+  function dbThat() {
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const tra = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+    return {
+      async phien() { const { data } = await sb.auth.getSession(); return data.session; },
+      async toi(uid) { return tra(await sb.from("nhan_vien").select("id, ho_ten, vai_tro, trang_thai").eq("id", uid).maybeSingle()); },
+      async dsQC(tu, den) { return tra(await sb.from("qc_lan").select("*").gte("ngay", tu).lte("ngay", den).order("ngay")) || []; },
+      async dsGiaoMay(ids) { if (!ids.length) return []; return tra(await sb.from("giao_may").select("id, don_id, ve_tinh_id, don_gia").in("id", ids)) || []; },
+      async dsVeTinh() { return tra(await sb.from("ve_tinh").select("id, ma, ten, danh_xung")) || []; },
+      async dsDon() { return tra(await sb.from("don_hang").select("id, ma_don, ten_khach, san_pham")) || []; },
+      async dsGhe() { const { data, error } = await sb.rpc("ds_ghe"); if (error) return null; return data || []; }
+    };
+  }
+  function dbThu() {
+    const h = isoNgay(new Date()), q = isoNgay(new Date(Date.now() - 864e5));
+    const qc = [
+      { id: "q1", giao_may_id: "g1", lan: 1, ngay: h, so_nhan: 60, so_dat: 55, so_sua: 4, hu_may: 1, hu_xuong: 0, nguoi: "u2", ly_do: "1 cái thủng lụa ở nách" },
+      { id: "q2", giao_may_id: "g2", lan: 1, ngay: h, so_nhan: 50, so_dat: 50, so_sua: 0, hu_may: 0, hu_xuong: 0, nguoi: "u2" },
+      { id: "q3", giao_may_id: "g3", lan: 1, ngay: h, so_nhan: 80, so_dat: 66, so_sua: 10, hu_may: 2, hu_xuong: 2, nguoi: "u3", ly_do: "lệch đường may sườn; 2 cái vải lỗi sợi" },
+      { id: "q4", giao_may_id: "g1", lan: 2, ngay: h, so_nhan: 5, so_dat: 5, so_sua: 0, hu_may: 0, hu_xuong: 0, nguoi: "u3" },
+      { id: "q5", giao_may_id: "g3", lan: 2, ngay: q, so_nhan: 14, so_dat: 12, so_sua: 2, hu_may: 0, hu_xuong: 0, nguoi: "u2" }
+    ];
+    const gm = [{ id: "g1", don_id: "d5", ve_tinh_id: "v1", don_gia: 28000 }, { id: "g2", don_id: "d5", ve_tinh_id: "v2", don_gia: 28000 }, { id: "g3", don_id: "d6", ve_tinh_id: "v3", don_gia: 32000 }];
+    const vt = [{ id: "v1", ma: "XM-A", ten: "Vệ tinh mẫu A" }, { id: "v2", ma: "XM-B", ten: "Vệ tinh mẫu B" }, { id: "v3", ma: "XM-C", ten: "Vệ tinh mẫu C" }];
+    const don = [{ id: "d5", ma_don: "DH-005", ten_khach: "Shop mẫu E", san_pham: "Đầm suông" }, { id: "d6", ma_don: "DH-006", ten_khach: "Shop mẫu F", san_pham: "Đầm lụa xoè" }];
+    const ghe = [{ id: "u2", ma_nv: "QC01", ho_ten: "QC mẫu 1", chuc_vu: "QC" }, { id: "u3", ma_nv: "QC02", ho_ten: "QC mẫu 2", chuc_vu: "QC" }];
+    return {
+      async phien() { return { user: { id: "u1" } }; },
+      async toi() { return { id: "u1", ho_ten: "Lê Thị Thu Vân", vai_tro: "admin", trang_thai: "dang_lam" }; },
+      async dsQC(tu, den) { return qc.filter((x) => x.ngay >= tu && x.ngay <= den); },
+      async dsGiaoMay(ids) { return gm.filter((g) => ids.includes(g.id)); },
+      async dsVeTinh() { return vt; }, async dsDon() { return don; }, async dsGhe() { return ghe; }
+    };
+  }
+  const db = CHAY_THU ? dbThu() : dbThat();
+
+  let veTinh = [], don = [], ghe = null, qc = [], gm = [];
+  const tenNguoi = (id) => { if (!id) return "Không rõ"; const g = ghe && ghe.find((x) => x.id === id); return g ? (g.ma_nv ? g.ma_nv + " · " : "") + g.ho_ten : "Tài khoản " + id.slice(0, 6); };
+  const tenVT = (id) => { const v = veTinh.find((x) => x.id === id); return v ? (v.ma ? v.ma + " · " : "") + v.ten : "?"; };
+  const gmCua = (id) => gm.find((g) => g.id === id) || {};
+  const donCua = (id) => don.find((d) => d.id === id) || {};
+
+  function cong(rows) {
+    const t = { lan: rows.length, nhan: 0, dat: 0, sua: 0, huMay: 0, huVai: 0, nhan1: 0, dat1: 0 };
+    rows.forEach((r) => {
+      t.nhan += r.so_nhan; t.dat += r.so_dat; t.sua += r.so_sua; t.huMay += r.hu_may; t.huVai += r.hu_xuong;
+      if (r.lan === 1) { t.nhan1 += r.so_nhan - r.hu_xuong; t.dat1 += r.so_dat; }
+    });
+    t.traVe = t.sua + t.huMay + t.huVai;
+    return t;
+  }
+
+  function locRows() {
+    const nguoi = $("lNguoi").value, vtid = $("lVT").value;
+    return qc.filter((r) => (!nguoi || r.nguoi === nguoi) && (!vtid || gmCua(r.giao_may_id).ve_tinh_id === vtid));
+  }
+
+  function ve() {
+    const rows = locRows(), t = cong(rows);
+    $("tom").innerHTML =
+      `<div class="o"><span>Lần kiểm</span><b>${t.lan}</b></div>` +
+      `<div class="o"><span>Tổng cái đã kiểm</span><b>${t.nhan}</b></div>` +
+      `<div class="o xanh"><span>Đạt</span><b>${t.dat}</b></div>` +
+      `<div class="o vang"><span>Trả về sửa</span><b>${t.sua}</b></div>` +
+      `<div class="o do"><span>Hư do may</span><b>${t.huMay}</b></div>` +
+      `<div class="o do"><span>Hư do vải</span><b>${t.huVai}</b></div>` +
+      `<div class="o"><span>Tỉ lệ đạt</span><b>${pt(t.dat, t.nhan) ?? "–"}${t.nhan ? "%" : ""}</b></div>`;
+
+    // Theo người
+    const theoNguoi = {};
+    rows.forEach((r) => { (theoNguoi[r.nguoi || ""] = theoNguoi[r.nguoi || ""] || []).push(r); });
+    const ng = Object.keys(theoNguoi).sort((a, b) => cong(theoNguoi[b]).nhan - cong(theoNguoi[a]).nhan);
+    $("bangNguoi").innerHTML = `<thead><tr><th>Người QC</th><th>Số ngày làm</th><th>Lần kiểm</th><th>Vệ tinh</th><th>Mã hàng</th><th>Tổng kiểm</th><th>Kiểm / ngày</th><th>Đạt</th><th>Trả về sửa</th><th>Hư may</th><th>Hư vải</th><th>Tỉ lệ đạt</th></tr></thead><tbody>` +
+      (ng.map((id) => {
+        const r = theoNguoi[id], c = cong(r), ngay = new Set(r.map((x) => x.ngay)).size;
+        const sVT = new Set(r.map((x) => gmCua(x.giao_may_id).ve_tinh_id)).size, sDon = new Set(r.map((x) => gmCua(x.giao_may_id).don_id)).size;
+        return `<tr><td class="ten">${esc(tenNguoi(id))}</td><td class="so">${ngay}</td><td class="so">${c.lan}</td><td class="so">${sVT}</td><td class="so">${sDon}</td><td class="so">${c.nhan}</td><td class="so">${Math.round(c.nhan / ngay)}</td><td class="so">${c.dat}</td><td class="so">${c.sua}</td><td class="so">${c.huMay}</td><td class="so">${c.huVai}</td><td class="so">${hienPT(pt(c.dat, c.nhan))}</td></tr>`;
+      }).join("") || '<tr><td colspan="12" class="ghichu">Chưa có lần QC nào trong khoảng ngày này.</td></tr>') + "</tbody>";
+
+    // Theo vệ tinh
+    const theoVT = {};
+    rows.forEach((r) => { const v = gmCua(r.giao_may_id).ve_tinh_id || "?"; (theoVT[v] = theoVT[v] || []).push(r); });
+    const vts = Object.keys(theoVT).sort((a, b) => (pt(cong(theoVT[a]).dat, cong(theoVT[a]).nhan) ?? 101) - (pt(cong(theoVT[b]).dat, cong(theoVT[b]).nhan) ?? 101));
+    $("bangVT").innerHTML = `<thead><tr><th>Vệ tinh</th><th>Mã hàng</th><th>Tổng kiểm</th><th>Đạt</th><th>Trả về sửa</th><th>Hư do may</th><th>Hư do vải</th><th>Tỉ lệ đạt</th><th>Đạt ngay lần 1</th></tr></thead><tbody>` +
+      (vts.map((id) => {
+        const r = theoVT[id], c = cong(r), dsDon = [...new Set(r.map((x) => donCua(gmCua(x.giao_may_id).don_id).ma_don).filter(Boolean))].join(", ");
+        return `<tr><td class="ten">${esc(tenVT(id))}</td><td>${esc(dsDon)}</td><td class="so">${c.nhan}</td><td class="so">${c.dat}</td><td class="so">${c.sua}</td><td class="so">${c.huMay}</td><td class="so">${c.huVai}</td><td class="so">${hienPT(pt(c.dat, c.nhan))}</td><td class="so">${hienPT(pt(c.dat1, c.nhan1))}</td></tr>`;
+      }).join("") || '<tr><td colspan="9" class="ghichu">–</td></tr>') + "</tbody>";
+
+    // Chi tiết
+    const ct = [...rows].sort((a, b) => (b.ngay + (b.tao_luc || "")).localeCompare(a.ngay + (a.tao_luc || "")));
+    $("bangCT").innerHTML = `<thead><tr><th>Ngày</th><th>Người QC</th><th>Vệ tinh</th><th>Đơn · mã hàng</th><th>Lần</th><th>Nhận về</th><th>Đạt</th><th>Sửa</th><th>Hư may</th><th>Hư vải</th><th>Lý do</th></tr></thead><tbody>` +
+      (ct.map((r) => {
+        const g = gmCua(r.giao_may_id), d = donCua(g.don_id);
+        return `<tr><td>${ngayVN(r.ngay)}</td><td class="ten">${esc(tenNguoi(r.nguoi))}</td><td>${esc(tenVT(g.ve_tinh_id))}</td><td>${esc((d.ma_don || "?") + (d.san_pham ? " · " + d.san_pham : "") + (d.ten_khach ? " · " + d.ten_khach : ""))}</td><td class="so">${r.lan}</td><td class="so">${r.so_nhan}</td><td class="so">${r.so_dat}</td><td class="so">${r.so_sua}</td><td class="so">${r.hu_may}</td><td class="so">${r.hu_xuong}</td><td>${esc(r.ly_do || "")}</td></tr>`;
+      }).join("") || '<tr><td colspan="11" class="ghichu">–</td></tr>') +
+      (ct.length ? `<tr class="tong"><td colspan="5">Cộng</td><td class="so">${cong(ct).nhan}</td><td class="so">${cong(ct).dat}</td><td class="so">${cong(ct).sua}</td><td class="so">${cong(ct).huMay}</td><td class="so">${cong(ct).huVai}</td><td></td></tr>` : "") + "</tbody>";
+  }
+
+  function dienLoc() {
+    const cuN = $("lNguoi").value, cuV = $("lVT").value;
+    const nguoi = [...new Set(qc.map((r) => r.nguoi || ""))];
+    $("lNguoi").innerHTML = '<option value="">Mọi người QC</option>' + nguoi.map((id) => `<option value="${esc(id)}">${esc(tenNguoi(id))}</option>`).join("");
+    const vts = [...new Set(gm.map((g) => g.ve_tinh_id))];
+    $("lVT").innerHTML = '<option value="">Mọi vệ tinh</option>' + vts.map((id) => `<option value="${esc(id)}">${esc(tenVT(id))}</option>`).join("");
+    if (nguoi.includes(cuN)) $("lNguoi").value = cuN;
+    if (vts.includes(cuV)) $("lVT").value = cuV;
+  }
+
+  async function tai() {
+    $("loiChung").textContent = ghe === null ? "Chưa hiện được tên người QC: cần chạy file 04-ds-ghe-bao-cao.sql trên Supabase một lần." : "";
+    const tu =$("tuNgay").value, den = $("denNgay").value;
+    if (!tu || !den || tu > den) { $("loiChung").textContent = "Chọn ngày bắt đầu trước ngày kết thúc."; return; }
+    try {
+      qc = await db.dsQC(tu, den);
+      gm = await db.dsGiaoMay([...new Set(qc.map((r) => r.giao_may_id))]);
+    } catch (e) { $("loiChung").textContent = /does not exist|schema cache/i.test(e.message) ? "Hệ thống chưa có bảng QC. Cần chạy file 02-ve-tinh-gia-cong.sql trên Supabase." : e.message; qc = []; gm = []; }
+    dienLoc(); ve();
+  }
+
+  function datKhoang(k) {
+    const nay = new Date();
+    let tu = nay, den = nay;
+    if (k === "1") { tu = den = new Date(Date.now() - 864e5); }
+    else if (k === "7") { tu = new Date(Date.now() - 6 * 864e5); }
+    else if (k === "thang") { tu = new Date(nay.getFullYear(), nay.getMonth(), 1); }
+    $("tuNgay").value = isoNgay(tu); $("denNgay").value = isoNgay(den); tai();
+  }
+  document.querySelectorAll("[data-nhanh]").forEach((b) => b.addEventListener("click", () => datKhoang(b.dataset.nhanh)));
+  $("tuNgay").addEventListener("change", tai); $("denNgay").addEventListener("change", tai);
+  $("lNguoi").addEventListener("change", ve); $("lVT").addEventListener("change", ve);
+
+  (async function () {
+    $("thanhThu").classList.toggle("an", !CHAY_THU);
+    if (CHAY_THU) { $("linkBang").href = "/don-hang/?thu=1"; $("linkGC").href = "/gia-cong/?thu=1"; }
+    const p = await db.phien(); if (!p) { location.href = "/"; return; }
+    let toi = null; try { toi = await db.toi(p.user.id); } catch (e) { toi = null; }
+    if (!toi || toi.trang_thai !== "dang_lam") { location.href = "/"; return; }
+    $("toi").textContent = toi.ho_ten;
+    try { [veTinh, don, ghe] = await Promise.all([db.dsVeTinh(), db.dsDon(), db.dsGhe()]); } catch (e) { $("loiChung").textContent = e.message; }
+    datKhoang("0");
+  })();
+})();
+</script>
+</body>
+</html>
