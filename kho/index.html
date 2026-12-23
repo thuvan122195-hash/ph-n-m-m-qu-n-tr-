@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<title>VANSILK – Kho vải, ren, phụ liệu</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+  :root { --nen:#f6f1ea; --the:#ffffff; --chu:#2b2420; --phu:#8a7d72; --vien:#e6dcd0; --chinh:#8c2f39; --chinh-dam:#6f222b; --loi:#b3261e; --xanh:#2f6b4f; --vang:#fff6d6; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--nen); font-family:"Be Vietnam Pro", system-ui, sans-serif; color:var(--chu); font-size:14px; }
+  button, input, select { font:inherit; }
+  .an { display:none !important; }
+  header { position:sticky; top:0; z-index:5; background:var(--the); border-bottom:1px solid var(--vien); padding:10px 16px; display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; justify-content:space-between; }
+  .logo { font-family:"Playfair Display", serif; font-size:22px; letter-spacing:3px; color:var(--chinh); text-decoration:none; }
+  .hang { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .nut { border:0; border-radius:10px; padding:9px 14px; background:var(--chinh); color:#fff; font-weight:600; cursor:pointer; min-height:40px; text-decoration:none; display:inline-flex; align-items:center; }
+  .nut:hover { background:var(--chinh-dam); }
+  .nut.phu { background:transparent; color:var(--chinh); border:1px solid var(--vien); }
+  .nut.nho { min-height:32px; padding:4px 10px; font-size:13px; }
+  .nut:disabled { opacity:.5; cursor:not-allowed; }
+  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+  h1 { font-size:22px; margin:0; } h2 { font-size:16px; margin:0 0 8px; }
+  .tab { display:flex; flex-wrap:wrap; gap:6px; }
+  .tab button { border:1px solid var(--vien); background:#fff; border-radius:999px; padding:8px 14px; cursor:pointer; color:var(--chu); }
+  .tab button.chon { background:var(--chinh); color:#fff; border-color:var(--chinh); }
+  select, input { padding:8px 10px; border:1px solid var(--vien); border-radius:10px; background:#fff; color:var(--chu); min-width:0; }
+  .khung { background:var(--the); border:1px solid var(--vien); border-radius:12px; padding:14px; display:grid; gap:10px; }
+  .luoi { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; }
+  .luoi label { display:grid; gap:3px; font-size:12px; color:var(--phu); }
+  .cuon { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:6px 8px; border-bottom:1px solid var(--vien); text-align:left; vertical-align:middle; }
+  th { font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--phu); white-space:nowrap; }
+  td.so, th.so { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td input, td select { width:100%; padding:6px 8px; min-width:64px; }
+  td input.rong { min-width:170px; }
+  td input.so { text-align:right; }
+  .am { color:var(--loi); font-weight:700; }
+  .du { color:var(--xanh); font-weight:700; }
+  .ghichu { color:var(--phu); font-size:12px; margin:0; }
+  .tong { background:var(--vang); border-radius:10px; padding:10px 12px; display:grid; gap:4px; }
+  .tom { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; }
+  .o { background:var(--the); border:1px solid var(--vien); border-radius:12px; padding:10px 14px; display:grid; gap:2px; }
+  .o span { color:var(--phu); font-size:12px; } .o b { font-size:20px; font-variant-numeric:tabular-nums; }
+  .o.do b { color:var(--loi); }
+  .bao { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); background:var(--chu); color:#fff; padding:10px 16px; border-radius:10px; font-size:13px; z-index:20; }
+  .thu { background:#b3261e; color:#fff; padding:10px 16px; font-size:14px; }
+  .thu a { color:#fff; font-weight:700; text-decoration:underline; margin-left:6px; }
+  .loi { color:var(--loi); }
+  .the-phieu { border-top:1px solid var(--vien); padding:8px 0; }
+  .the-phieu summary { cursor:pointer; }
+</style>
+</head>
+<body>
+  <div id="thanhThu" class="thu an">⚠️ <b>BẢN CHẠY THỬ – KHÔNG LƯU.</b> Dữ liệu ở đây là mẫu, tải lại trang là mất. <a href="/">Vào kho thật (đăng nhập)</a></div>
+  <header>
+    <div class="hang"><a class="logo" href="/">VANSILK</a><span class="ghichu" id="toi"></span></div>
+    <div class="hang"><a class="nut phu" href="/don-hang/">Bảng đơn hàng</a></div>
+  </header>
+  <main>
+    <h1>Kho vải · ren · phụ liệu</h1>
+    <p class="ghichu">Mỗi loại nhận ra bằng <b>mã vải + mã màu</b>. Nhập theo hoá đơn mua. Xuất theo <b>sổ cắt</b>: mét 1 lớp × số lớp; ren và phụ liệu trừ theo định mức × số sản phẩm cắt ra.</p>
+    <div class="tab" id="tab">
+      <button data-t="ton" class="chon">Tồn kho</button>
+      <button data-t="xuat">Xuất theo sổ cắt</button>
+      <button data-t="nhap">Nhập kho</button>
+      <button data-t="dm">Định mức · Kiểm đủ cho đơn</button>
+      <button data-t="ls">Phiếu đã lập</button>
+    </div>
+    <p class="loi" id="loiChung"></p>
+
+    <!-- TỒN KHO -->
+    <section id="t-ton" class="khung">
+      <div class="hang"><input id="timTon" placeholder="Tìm mã vải, mã màu, tên…"><select id="locLoai"><option value="">Mọi loại</option><option value="vai">Vải</option><option value="ren">Ren</option><option value="phu_lieu">Phụ liệu</option></select></div>
+      <div class="tom" id="tomTon"></div>
+      <div class="cuon"><table><thead><tr><th>Loại</th><th>Mã vải</th><th>Mã màu</th><th>Tên</th><th class="so">Nhập</th><th class="so">Xuất</th><th class="so">Tồn</th><th>ĐV</th></tr></thead><tbody id="bTon"></tbody></table></div>
+      <p class="ghichu">Tồn âm (chữ đỏ) = đã xuất nhiều hơn đã nhập: thường do chưa nhập tồn đầu hoặc chưa nhập hoá đơn mua. Nhập tồn đầu ở tab "Nhập kho", nhà cung cấp ghi "Tồn đầu kỳ".</p>
+    </section>
+
+    <!-- XUẤT THEO SỔ CẮT -->
+    <section id="t-xuat" class="khung an">
+      <div class="luoi">
+        <label>Cắt cho đơn<select id="xDon"></select></label>
+        <label>Mã hàng<input id="xMaHang" placeholder="VD: TPDAM200"></label>
+        <label>Ngày cắt<input id="xNgay" type="date"></label>
+        <label>Ghi chú<input id="xGhiChu" placeholder="VD: bàn 1, cắt màu đỏ trước"></label>
+      </div>
+      <div class="cuon"><table><thead><tr><th>Mã vải</th><th>Mã màu</th><th class="so">Khổ (cm)</th><th class="so">Mét 1 lớp</th><th>Size 1 lớp</th><th class="so">Số lớp</th><th class="so">Ra SP</th><th class="so">Vải trừ (m)</th><th class="so">Tồn sau</th><th></th></tr></thead><tbody id="bXuat"></tbody></table></div>
+      <div class="hang"><button class="nut phu nho" type="button" id="xThem">+ Thêm dòng</button></div>
+      <div class="tong" id="xTong"></div>
+      <div class="hang"><button class="nut" type="button" id="xLuu">Lập phiếu xuất kho</button></div>
+    </section>
+
+    <!-- NHẬP KHO -->
+    <section id="t-nhap" class="khung an">
+      <div class="luoi">
+        <label>Ngày nhập<input id="nNgay" type="date"></label>
+        <label>Nhà cung cấp<input id="nNcc" placeholder="VD: Vải Tân Bình / Tồn đầu kỳ"></label>
+        <label>Số hoá đơn<input id="nHoaDon" placeholder="Số HĐ GTGT (nếu có)"></label>
+        <label>Ghi chú<input id="nGhiChu"></label>
+      </div>
+      <div class="cuon"><table><thead><tr><th>Loại</th><th>Mã vải</th><th>Mã màu</th><th>Tên</th><th class="so">Khổ</th><th class="so">Số lượng</th><th>ĐV</th><th class="so">Đơn giá</th><th class="so">Thành tiền</th><th></th></tr></thead><tbody id="bNhap"></tbody></table></div>
+      <div class="hang"><button class="nut phu nho" type="button" id="nThem">+ Thêm dòng</button></div>
+      <div class="tong" id="nTong"></div>
+      <div class="hang"><button class="nut" type="button" id="nLuu">Lập phiếu nhập kho</button></div>
+    </section>
+
+    <!-- ĐỊNH MỨC + KIỂM ĐỦ -->
+    <section id="t-dm" class="khung an">
+      <div class="luoi">
+        <label>Mã hàng<input id="dMaHang" placeholder="VD: TPDAM200"></label>
+        <label>Đơn (để lấy số lượng)<select id="dDon"></select></label>
+        <label>Số sản phẩm còn phải cắt<input id="dSoSp" type="number" min="0" inputmode="numeric"></label>
+      </div>
+      <p class="ghichu">Định mức lấy từ Phiếu triển khai mã hàng: mỗi sản phẩm dùng bao nhiêu (vải m/sp, ren m/sp, dây kéo cái/sp…).</p>
+      <div class="cuon"><table><thead><tr><th>Loại</th><th>Mã vải</th><th>Mã màu</th><th class="so">Định mức / 1 SP</th><th class="so">Cần</th><th class="so">Tồn</th><th class="so">Thiếu</th><th></th></tr></thead><tbody id="bDm"></tbody></table></div>
+      <div class="hang"><button class="nut phu nho" type="button" id="dThem">+ Thêm vật tư</button><button class="nut" type="button" id="dLuu">Lưu định mức</button></div>
+      <div class="tong" id="dTong"></div>
+    </section>
+
+    <!-- LỊCH SỬ -->
+    <section id="t-ls" class="khung an">
+      <div class="hang"><select id="lsLoai"><option value="">Nhập + xuất</option><option value="nhap">Phiếu nhập</option><option value="xuat">Phiếu xuất</option></select></div>
+      <div id="dsPhieu"></div>
+    </section>
+  </main>
+
+<script>
+(function () {
+  const SUPABASE_URL = "https://vulszpepubwjgjfxqbed.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_ov_B2wedxoZymZQ-j7DKxA_LOkRqXxl"; // khoá công khai, an toàn khi bảng đã bật RLS
+  const $ = (id) => document.getElementById(id);
+  const CHAY_THU = new URLSearchParams(location.search).has("thu");
+  const so = (n, d = 2) => (Math.round((+n || 0) * 10 ** d) / 10 ** d).toLocaleString("vi-VN");
+  const tien = (n) => Math.round(n || 0).toLocaleString("vi-VN") + "đ";
+  const ngayVN = (s) => s ? s.slice(0, 10).split("-").reverse().join("/") : "";
+  const homNay = () => new Date().toISOString().slice(0, 10);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const chuan = (s) => String(s || "").trim().toUpperCase();
+  const tenLoai = { vai: "Vải", ren: "Ren", phu_lieu: "Phụ liệu" };
+  function bao(msg) { const el = document.createElement("div"); el.className = "bao"; el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), 3500); }
+  // "S+M" → 2 sản phẩm / lớp; "20S" hay trống → 1
+  const spMoiLop = (sd) => { const p = String(sd || "").split(/[+,]/).map((x) => x.trim()).filter(Boolean); return p.length || 1; };
+
+  function dbThat() {
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const tra = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+    return {
+      async phien() { const { data } = await sb.auth.getSession(); return data.session; },
+      async toi(uid) { return tra(await sb.from("nhan_vien").select("id, ho_ten, vai_tro, trang_thai").eq("id", uid).maybeSingle()); },
+      async dsTon() { return tra(await sb.from("ton_kho").select("*").order("loai").order("ma_vai").order("ma_mau")) || []; },
+      async taoVatTu(r) { return tra(await sb.from("vat_tu").insert(r).select().single()); },
+      async dsDon() { return tra(await sb.from("don_hang").select("id, ma_don, ten_khach, san_pham, so_luong").order("tao_luc", { ascending: false })) || []; },
+      async dsPhieu() { return tra(await sb.from("phieu_kho").select("*, phieu_kho_dong(*)").order("tao_luc", { ascending: false }).limit(200)) || []; },
+      async taoPhieu(p, dong) {
+        const ph = tra(await sb.from("phieu_kho").insert(p).select().single());
+        const { error } = await sb.from("phieu_kho_dong").insert(dong.map((d) => Object.assign({ phieu_id: ph.id }, d)));
+        if (error) { await sb.from("phieu_kho").delete().eq("id", ph.id); throw new Error(error.message); }
+        return ph;
+      },
+      async dsDinhMuc(ma) { return tra(await sb.from("dinh_muc").select("*").eq("ma_hang", ma)) || []; },
+      async luuDinhMuc(ma, rows) {
+        tra(await sb.from("dinh_muc").delete().eq("ma_hang", ma).select());
+        if (rows.length) tra(await sb.from("dinh_muc").insert(rows.map((r) => Object.assign({ ma_hang: ma }, r))).select());
+      }
+    };
+  }
+  function dbThu() {
+    let n = 100; const id = () => "x" + (n++);
+    const vt = [
+      { id: "a1", loai: "vai", ma_vai: "L01", ma_mau: "73", ten: "Lụa satin đỏ rượu", don_vi: "m", kho_cm: 149 },
+      { id: "a2", loai: "vai", ma_vai: "L01", ma_mau: "42", ten: "Lụa satin nâu tô châu", don_vi: "m", kho_cm: 149 },
+      { id: "a3", loai: "vai", ma_vai: "L01", ma_mau: "39", ten: "Lụa satin nâu", don_vi: "m", kho_cm: 149 },
+      { id: "a4", loai: "ren", ma_vai: "RD01", ma_mau: "DEN", ten: "Ren đen bản to", don_vi: "m" },
+      { id: "a5", loai: "phu_lieu", ma_vai: "DK23", ma_mau: "", ten: "Dây kéo giọt lệ 23cm", don_vi: "cái" },
+      { id: "a6", loai: "phu_lieu", ma_vai: "KEO", ma_mau: "", ten: "Keo dựng", don_vi: "m" }
+    ];
+    const don = [{ id: "d1", ma_don: "TPDAM200", ten_khach: "Khánh Linh (LAMELA)", san_pham: "Đầm Vicky", so_luong: 120 },
+      { id: "d2", ma_don: "TPCV22", ten_khach: "Tiên Phạm", san_pham: "Chân váy lửng ren", so_luong: 40 }];
+    const phieu = [{ id: "p1", so_phieu: "PN-261220-1", loai: "nhap", ngay: "2026-12-20", ncc: "Tồn đầu kỳ (mẫu)", tao_luc: "2026-12-20T08:00:00",
+      phieu_kho_dong: [{ vat_tu_id: "a1", so_luong: 150 }, { vat_tu_id: "a2", so_luong: 80 }, { vat_tu_id: "a3", so_luong: 20 }, { vat_tu_id: "a4", so_luong: 60 }, { vat_tu_id: "a5", so_luong: 200 }, { vat_tu_id: "a6", so_luong: 15 }] }];
+    const dm = [{ ma_hang: "TPDAM200", vat_tu_id: "a1", sl_moi_sp: 1.61 }, { ma_hang: "TPDAM200", vat_tu_id: "a5", sl_moi_sp: 1 }, { ma_hang: "TPDAM200", vat_tu_id: "a6", sl_moi_sp: 0.1 }];
+    const doi = (o) => JSON.parse(JSON.stringify(o));
+    return {
+      async phien() { return { user: { id: "u1" } }; },
+      async toi() { return { id: "u1", ho_ten: "Lê Thị Thu Vân", vai_tro: "admin", trang_thai: "dang_lam" }; },
+      async dsTon() {
+        return doi(vt.map((v) => {
+          let nh = 0, xu = 0;
+          phieu.forEach((p) => p.phieu_kho_dong.forEach((d) => { if (d.vat_tu_id === v.id) { if (p.loai === "nhap") nh += d.so_luong; else xu += d.so_luong; } }));
+          return Object.assign({}, v, { nhap: nh, xuat: xu, ton: nh - xu });
+        }));
+      },
+      async taoVatTu(r) { const x = Object.assign({ id: id(), don_vi: "m", ma_mau: "" }, r); vt.push(x); return doi(x); },
+      async dsDon() { return doi(don); },
+      async dsPhieu() { return doi(phieu.slice().reverse()); },
+      async taoPhieu(p, dong) {
+        const dem = phieu.filter((x) => x.loai === p.loai).length + 1;
+        const x = Object.assign({ id: id(), so_phieu: (p.loai === "nhap" ? "PN-" : "PX-") + p.ngay.slice(2).replace(/-/g, "") + "-" + dem, tao_luc: new Date().toISOString() }, p, { phieu_kho_dong: doi(dong) });
+        phieu.push(x); return doi(x);
+      },
+      async dsDinhMuc(ma) { return doi(dm.filter((d) => d.ma_hang === ma)); },
+      async luuDinhMuc(ma, rows) { for (let i = dm.length - 1; i >= 0; i--) if (dm[i].ma_hang === ma) dm.splice(i, 1); rows.forEach((r) => dm.push(Object.assign({ ma_hang: ma }, r))); }
+    };
+  }
+  const db = CHAY_THU ? dbThu() : dbThat();
+
+  let toi = null, ton = [], don = [], phieu = [];
+  let dongXuat = [], dongNhap = [], dongDm = [];
+
+  const timVT = (ma, mau) => ton.find((t) => chuan(t.ma_vai) === chuan(ma) && chuan(t.ma_mau) === chuan(mau));
+  const tonCua = (ma, mau) => { const t = timVT(ma, mau); return t ? +t.ton : 0; };
+  async function damBaoVT(loai, ma, mau, extra) {
+    let v = timVT(ma, mau);
+    if (v) return v.id;
+    const x = await db.taoVatTu(Object.assign({ loai, ma_vai: chuan(ma), ma_mau: chuan(mau), don_vi: loai === "phu_lieu" ? "cái" : "m" }, extra || {}));
+    ton.push(Object.assign({ nhap: 0, xuat: 0, ton: 0 }, x));
+    return x.id;
+  }
+  const vtTheoId = (id) => ton.find((t) => t.id === id) || { ma_vai: "?", ma_mau: "", don_vi: "" };
+
+  // ---------- TAB ----------
+  $("tab").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    document.querySelectorAll("#tab button").forEach((x) => x.classList.toggle("chon", x === b));
+    ["ton", "xuat", "nhap", "dm", "ls"].forEach((t) => $("t-" + t).classList.toggle("an", t !== b.dataset.t));
+  });
+
+  // ---------- TỒN ----------
+  function veTon() {
+    const q = chuan($("timTon").value), l = $("locLoai").value;
+    const ds = ton.filter((t) => (!l || t.loai === l) && (!q || chuan(t.ma_vai + " " + t.ma_mau + " " + (t.ten || "")).includes(q)));
+    $("bTon").innerHTML = ds.map((t) => `<tr><td>${tenLoai[t.loai] || t.loai}</td><td><b>${esc(t.ma_vai)}</b></td><td>${esc(t.ma_mau)}</td><td>${esc(t.ten || "")}</td><td class="so">${so(t.nhap)}</td><td class="so">${so(t.xuat)}</td><td class="so ${t.ton < 0 ? "am" : ""}">${so(t.ton)}</td><td>${esc(t.don_vi)}</td></tr>`).join("") || '<tr><td colspan="8" class="ghichu">Chưa có vật tư nào. Nhập kho để bắt đầu.</td></tr>';
+    const met = (loai) => ton.filter((t) => t.loai === loai && t.ton > 0).reduce((s, t) => s + +t.ton, 0);
+    $("tomTon").innerHTML = `<div class="o"><span>Vải còn (m)</span><b>${so(met("vai"), 1)}</b></div><div class="o"><span>Ren còn (m)</span><b>${so(met("ren"), 1)}</b></div><div class="o"><span>Số mã đang có</span><b>${ton.filter((t) => t.ton > 0).length}</b></div><div class="o ${ton.some((t) => t.ton < 0) ? "do" : ""}"><span>Mã tồn âm</span><b>${ton.filter((t) => t.ton < 0).length}</b></div>`;
+  }
+  $("timTon").addEventListener("input", veTon); $("locLoai").addEventListener("change", veTon);
+
+  // ---------- XUẤT THEO SỔ CẮT ----------
+  const dongXuatMoi = (truoc) => ({ ma_vai: truoc ? truoc.ma_vai : "", ma_mau: "", kho: truoc ? truoc.kho : "", met_lop: truoc ? truoc.met_lop : "", so_do: truoc ? truoc.so_do : "", so_lop: "" });
+  function tinhXuat() {
+    const vai = dongXuat.filter((d) => d.ma_vai && +d.met_lop > 0 && +d.so_lop > 0).map((d) => Object.assign({}, d, { m: +d.met_lop * +d.so_lop, sp: +d.so_lop * spMoiLop(d.so_do) }));
+    const tongSp = vai.reduce((s, d) => s + d.sp, 0);
+    return { vai, tongSp };
+  }
+  // tồn sau = tồn − cộng dồn các dòng cùng mã vải + mã màu tính tới dòng này
+  const tonSau = (i) => { const d = dongXuat[i]; if (!d.ma_vai) return null; let m = 0; for (let j = 0; j <= i; j++) { const x = dongXuat[j]; if (chuan(x.ma_vai) === chuan(d.ma_vai) && chuan(x.ma_mau) === chuan(d.ma_mau)) m += +x.met_lop * +x.so_lop || 0; } return tonCua(d.ma_vai, d.ma_mau) - m; };
+  function capNhatTonSau() {
+    dongXuat.forEach((d, j) => { const rr = $("bXuat").rows[j]; if (!rr) return; const v = tonSau(j), mj = +d.met_lop * +d.so_lop || 0; rr.cells[8].textContent = v != null && mj ? so(v) : ""; rr.cells[8].className = "so " + (v != null && v < 0 && mj ? "am" : ""); });
+  }
+  function veXuat() {
+    $("bXuat").innerHTML = dongXuat.map((d, i) => {
+      const m = +d.met_lop * +d.so_lop || 0, sp = (+d.so_lop || 0) * spMoiLop(d.so_do);
+      const sau = tonSau(i);
+      return `<tr><td><input data-x="${i}" data-k="ma_vai" value="${esc(d.ma_vai)}" placeholder="L01" list="dlMaVai"></td><td><input data-x="${i}" data-k="ma_mau" value="${esc(d.ma_mau)}" placeholder="73"></td>` +
+        `<td><input class="so" data-x="${i}" data-k="kho" value="${esc(d.kho)}" placeholder="149" inputmode="decimal"></td><td><input class="so" data-x="${i}" data-k="met_lop" value="${esc(d.met_lop)}" placeholder="3,06" inputmode="decimal"></td>` +
+        `<td><input data-x="${i}" data-k="so_do" value="${esc(d.so_do)}" placeholder="M+L"></td><td><input class="so" data-x="${i}" data-k="so_lop" value="${esc(d.so_lop)}" placeholder="20" inputmode="numeric"></td>` +
+        `<td class="so">${sp || ""}</td><td class="so"><b>${m ? so(m) : ""}</b></td><td class="so ${sau != null && sau < 0 ? "am" : ""}">${sau != null && m ? so(sau) : ""}</td><td><button class="nut phu nho" data-xoax="${i}" type="button">×</button></td></tr>`;
+    }).join("");
+    veTongXuat();
+  }
+  function veTongXuat() {
+    const { vai, tongSp } = tinhXuat();
+    const d = don.find((x) => x.id === $("xDon").value);
+    const tongM = vai.reduce((s, x) => s + x.m, 0);
+    let h = `<div><b>Tổng vải trừ: ${so(tongM)} m</b> · ra <b>${tongSp}</b> sản phẩm${tongSp ? " · bình quân " + so(tongM / tongSp, 3) + " m/SP" : ""}</div>`;
+    if (d && d.so_luong) h += `<div>Đơn ${esc(d.ma_don)} đặt <b>${d.so_luong}</b> SP${tongSp ? (tongSp < d.so_luong ? ` → phiếu này cắt ${tongSp}, còn thiếu ${d.so_luong - tongSp} (cắt tiếp ở phiếu sau)` : tongSp > d.so_luong ? ` → <span class="am">cắt dư ${tongSp - d.so_luong}</span>` : ' → <span class="du">đủ số lượng</span>') : ""}</div>`;
+    const theoMa = {};
+    vai.forEach((x) => { const k = chuan(x.ma_vai) + "|" + chuan(x.ma_mau); theoMa[k] = theoMa[k] || { ma_vai: x.ma_vai, ma_mau: x.ma_mau, m: 0 }; theoMa[k].m += x.m; });
+    const am = Object.values(theoMa).filter((x) => tonCua(x.ma_vai, x.ma_mau) - x.m < 0);
+    if (am.length) h += `<div class="am">Kho không đủ: ${am.map((x) => esc(x.ma_vai + " " + x.ma_mau)).join(", ")}. Vẫn lập được phiếu (tồn sẽ âm) — nhớ nhập hoá đơn mua hoặc tồn đầu.</div>`;
+    const kem = xuatKem(tongSp);
+    if (kem.length) h += `<div>Kèm theo định mức mã ${esc(chuan($("xMaHang").value))}: ${kem.map((k) => esc(k.vt.ma_vai + (k.vt.ma_mau ? " " + k.vt.ma_mau : "")) + " " + so(k.sl) + " " + esc(k.vt.don_vi)).join(" · ")}</div>`;
+    else if ($("xMaHang").value && !dmXuat.some((r) => vtTheoId(r.vat_tu_id).loai !== "vai")) h += `<div class="ghichu">Mã hàng này chưa có định mức ren/phụ liệu → phiếu chỉ trừ vải. Thêm định mức ở tab "Định mức".</div>`;
+    $("xTong").innerHTML = h;
+  }
+  let dmXuat = [];
+  const xuatKem = (tongSp) => tongSp ? dmXuat.map((r) => ({ vt: vtTheoId(r.vat_tu_id), id: r.vat_tu_id, sl: +r.sl_moi_sp * tongSp })).filter((k) => k.vt.loai !== "vai") : [];
+  async function napDmXuat() { const ma = chuan($("xMaHang").value); dmXuat = ma ? await db.dsDinhMuc(ma) : []; veTongXuat(); }
+
+  $("bXuat").addEventListener("input", (e) => { const t = e.target; if (t.dataset.x == null) return; dongXuat[+t.dataset.x][t.dataset.k] = t.value.replace(",", ".").trim() === t.value.trim() ? t.value : (t.dataset.k === "met_lop" || t.dataset.k === "kho" ? t.value.replace(",", ".") : t.value);
+    const i = +t.dataset.x, d = dongXuat[i], m = +d.met_lop * +d.so_lop || 0, sp = (+d.so_lop || 0) * spMoiLop(d.so_do), row = t.closest("tr");
+    row.cells[6].textContent = sp || ""; row.cells[7].innerHTML = m ? "<b>" + so(m) + "</b>" : ""; capNhatTonSau();
+    if (t.dataset.k === "ma_vai" || t.dataset.k === "ma_mau") { const v = timVT(d.ma_vai, d.ma_mau) || timVT(d.ma_vai, ""); if (v && v.kho_cm && !d.kho) { d.kho = v.kho_cm; row.cells[2].querySelector("input").value = v.kho_cm; } }
+    veTongXuat(); });
+  $("bXuat").addEventListener("click", (e) => { const b = e.target.closest("[data-xoax]"); if (!b) return; dongXuat.splice(+b.dataset.xoax, 1); if (!dongXuat.length) dongXuat.push(dongXuatMoi()); veXuat(); });
+  $("xThem").addEventListener("click", () => { dongXuat.push(dongXuatMoi(dongXuat[dongXuat.length - 1])); veXuat(); });
+  $("xDon").addEventListener("change", () => { const d = don.find((x) => x.id === $("xDon").value); if (d && !$("xMaHang").value) $("xMaHang").value = d.ma_don; napDmXuat(); });
+  $("xMaHang").addEventListener("change", napDmXuat);
+  $("xLuu").addEventListener("click", async () => {
+    const { vai, tongSp } = tinhXuat();
+    if (!vai.length) return bao("Điền ít nhất một dòng: mã vải, mét 1 lớp, số lớp.");
+    if (!$("xDon").value && !confirm("Chưa chọn đơn. Vẫn lập phiếu xuất không gắn đơn?")) return;
+    const nut = $("xLuu"); nut.disabled = true;
+    try {
+      const dong = [];
+      for (const x of vai) dong.push({ vat_tu_id: await damBaoVT("vai", x.ma_vai, x.ma_mau, x.kho ? { kho_cm: +x.kho } : {}), so_luong: +x.m.toFixed(3), met_lop: +x.met_lop, so_lop: +x.so_lop, so_do: x.so_do || null, so_sp: x.sp });
+      xuatKem(tongSp).forEach((k) => dong.push({ vat_tu_id: k.id, so_luong: +k.sl.toFixed(3), so_sp: tongSp }));
+      const ph = await db.taoPhieu({ loai: "xuat", ngay: $("xNgay").value || homNay(), don_id: $("xDon").value || null, ma_hang: chuan($("xMaHang").value) || null, ghi_chu: $("xGhiChu").value.trim() || null }, dong);
+      bao("Đã lập phiếu xuất " + ph.so_phieu + " — trừ kho xong.");
+      dongXuat = [dongXuatMoi()]; $("xGhiChu").value = "";
+      await napLai(); veXuat();
+    } catch (err) { bao("Lỗi: " + err.message); } finally { nut.disabled = false; }
+  });
+
+  // ---------- NHẬP ----------
+  const dongNhapMoi = () => ({ loai: "vai", ma_vai: "", ma_mau: "", ten: "", kho: "", so_luong: "", don_vi: "m", don_gia: "" });
+  function veNhap() {
+    $("bNhap").innerHTML = dongNhap.map((d, i) => `<tr><td><select data-n="${i}" data-k="loai">${Object.keys(tenLoai).map((k) => `<option value="${k}" ${d.loai === k ? "selected" : ""}>${tenLoai[k]}</option>`).join("")}</select></td>` +
+      `<td><input data-n="${i}" data-k="ma_vai" value="${esc(d.ma_vai)}" list="dlMaVai"></td><td><input data-n="${i}" data-k="ma_mau" value="${esc(d.ma_mau)}"></td><td><input data-n="${i}" data-k="ten" class="rong" value="${esc(d.ten)}" placeholder="Tên trên hoá đơn"></td>` +
+      `<td><input class="so" data-n="${i}" data-k="kho" value="${esc(d.kho)}" inputmode="decimal"></td><td><input class="so" data-n="${i}" data-k="so_luong" value="${esc(d.so_luong)}" inputmode="decimal"></td>` +
+      `<td><input data-n="${i}" data-k="don_vi" value="${esc(d.don_vi)}" style="width:60px"></td><td><input class="so" data-n="${i}" data-k="don_gia" value="${esc(d.don_gia)}" inputmode="numeric"></td>` +
+      `<td class="so">${tien(+d.so_luong * +d.don_gia)}</td><td><button class="nut phu nho" data-xoan="${i}" type="button">×</button></td></tr>`).join("");
+    veTongNhap();
+  }
+  function veTongNhap() { const t = dongNhap.reduce((s, d) => s + (+d.so_luong * +d.don_gia || 0), 0); $("nTong").innerHTML = `<div>Tổng tiền hàng (chưa thuế): <b>${tien(t)}</b> · ${dongNhap.filter((d) => d.ma_vai && +d.so_luong > 0).length} dòng hợp lệ</div><div class="ghichu">Mã chưa có trong kho sẽ tự được thêm. Tên vải theo hoá đơn nhà cung cấp ghi ở cột "Tên" để lần sau nhận ra.</div>`; }
+  $("bNhap").addEventListener("input", (e) => { const t = e.target; if (t.dataset.n == null) return; const d = dongNhap[+t.dataset.n]; d[t.dataset.k] = ["so_luong", "don_gia", "kho"].includes(t.dataset.k) ? t.value.replace(",", ".") : t.value;
+    if (t.dataset.k === "loai") { d.don_vi = d.loai === "phu_lieu" ? "cái" : "m"; veNhap(); return; }
+    if (t.dataset.k === "ma_vai" || t.dataset.k === "ma_mau") { const v = timVT(d.ma_vai, d.ma_mau); if (v && !d.ten) { d.ten = v.ten || ""; d.loai = v.loai; d.don_vi = v.don_vi; } }
+    t.closest("tr").cells[8].textContent = tien(+d.so_luong * +d.don_gia); veTongNhap(); });
+  $("bNhap").addEventListener("change", (e) => { if (e.target.dataset.k === "loai") { const d = dongNhap[+e.target.dataset.n]; d.loai = e.target.value; d.don_vi = d.loai === "phu_lieu" ? "cái" : "m"; veNhap(); } });
+  $("bNhap").addEventListener("click", (e) => { const b = e.target.closest("[data-xoan]"); if (!b) return; dongNhap.splice(+b.dataset.xoan, 1); if (!dongNhap.length) dongNhap.push(dongNhapMoi()); veNhap(); });
+  $("nThem").addEventListener("click", () => { dongNhap.push(dongNhapMoi()); veNhap(); });
+  $("nLuu").addEventListener("click", async () => {
+    const ok = dongNhap.filter((d) => d.ma_vai && +d.so_luong > 0);
+    if (!ok.length) return bao("Điền ít nhất một dòng: mã vải và số lượng.");
+    if (!$("nNcc").value.trim()) return bao("Ghi nhà cung cấp (hoặc 'Tồn đầu kỳ').");
+    const nut = $("nLuu"); nut.disabled = true;
+    try {
+      const dong = [];
+      for (const d of ok) dong.push({ vat_tu_id: await damBaoVT(d.loai, d.ma_vai, d.ma_mau, { ten: d.ten || null, don_vi: d.don_vi || "m", kho_cm: d.kho ? +d.kho : null }), so_luong: +d.so_luong, don_gia: d.don_gia ? +d.don_gia : null });
+      const ph = await db.taoPhieu({ loai: "nhap", ngay: $("nNgay").value || homNay(), ncc: $("nNcc").value.trim(), so_hoa_don: $("nHoaDon").value.trim() || null, ghi_chu: $("nGhiChu").value.trim() || null }, dong);
+      bao("Đã lập phiếu nhập " + ph.so_phieu + ".");
+      dongNhap = [dongNhapMoi()]; ["nNcc", "nHoaDon", "nGhiChu"].forEach((k) => $(k).value = "");
+      await napLai(); veNhap();
+    } catch (err) { bao("Lỗi: " + err.message); } finally { nut.disabled = false; }
+  });
+
+  // ---------- ĐỊNH MỨC + KIỂM ĐỦ ----------
+  const dongDmMoi = () => ({ loai: "vai", ma_vai: "", ma_mau: "", sl_moi_sp: "" });
+  async function napDm() {
+    const ma = chuan($("dMaHang").value);
+    dongDm = ma ? (await db.dsDinhMuc(ma)).map((r) => { const v = vtTheoId(r.vat_tu_id); return { loai: v.loai || "vai", ma_vai: v.ma_vai, ma_mau: v.ma_mau, sl_moi_sp: String(r.sl_moi_sp) }; }) : [];
+    if (!dongDm.length) dongDm.push(dongDmMoi());
+    veDm();
+  }
+  function veDm() {
+    const sp = +$("dSoSp").value || 0;
+    $("bDm").innerHTML = dongDm.map((d, i) => {
+      const can = sp * (+d.sl_moi_sp || 0), t = d.ma_vai ? tonCua(d.ma_vai, d.ma_mau) : 0, thieu = Math.max(0, can - t);
+      return `<tr><td><select data-d="${i}" data-k="loai">${Object.keys(tenLoai).map((k) => `<option value="${k}" ${d.loai === k ? "selected" : ""}>${tenLoai[k]}</option>`).join("")}</select></td><td><input data-d="${i}" data-k="ma_vai" value="${esc(d.ma_vai)}" list="dlMaVai"></td><td><input data-d="${i}" data-k="ma_mau" value="${esc(d.ma_mau)}"></td><td><input class="so" data-d="${i}" data-k="sl_moi_sp" value="${esc(d.sl_moi_sp)}" inputmode="decimal"></td>` +
+        `<td class="so">${can ? so(can) : ""}</td><td class="so">${d.ma_vai ? so(t) : ""}</td><td class="so ${thieu > 0 ? "am" : "du"}">${can ? (thieu > 0 ? so(thieu) : "đủ") : ""}</td><td><button class="nut phu nho" data-xoad="${i}" type="button">×</button></td></tr>`;
+    }).join("");
+    const thieu = dongDm.filter((d) => d.ma_vai && sp * (+d.sl_moi_sp || 0) > tonCua(d.ma_vai, d.ma_mau));
+    $("dTong").innerHTML = sp ? (thieu.length ? `<div class="am">Thiếu ${thieu.length} loại — báo thu mua: ${thieu.map((d) => esc(d.ma_vai + " " + d.ma_mau) + " " + so(sp * d.sl_moi_sp - tonCua(d.ma_vai, d.ma_mau))).join(" · ")}</div>` : '<div class="du">Kho đủ vật tư cho ' + sp + " sản phẩm.</div>") : '<div class="ghichu">Nhập số sản phẩm (hoặc chọn đơn) để kiểm đủ.</div>';
+  }
+  $("bDm").addEventListener("input", (e) => { const t = e.target; if (t.dataset.d == null || t.dataset.k === "loai") return; dongDm[+t.dataset.d][t.dataset.k] = t.dataset.k === "sl_moi_sp" ? t.value.replace(",", ".") : t.value; clearTimeout(veDm.h); veDm.h = setTimeout(() => { const f = document.activeElement, k = f && f.dataset.k, i = f && f.dataset.d; veDm(); if (i != null) { const el = document.querySelector(`[data-d="${i}"][data-k="${k}"]`); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } } }, 500); });
+  $("bDm").addEventListener("change", (e) => { if (e.target.dataset.k === "loai") { dongDm[+e.target.dataset.d].loai = e.target.value; } });
+  $("bDm").addEventListener("click", (e) => { const b = e.target.closest("[data-xoad]"); if (!b) return; dongDm.splice(+b.dataset.xoad, 1); if (!dongDm.length) dongDm.push(dongDmMoi()); veDm(); });
+  $("dThem").addEventListener("click", () => { dongDm.push(dongDmMoi()); veDm(); });
+  $("dMaHang").addEventListener("change", napDm);
+  $("dSoSp").addEventListener("input", veDm);
+  $("dDon").addEventListener("change", () => { const d = don.find((x) => x.id === $("dDon").value); if (d) {
+      const daCat = phieu.filter((p) => p.loai === "xuat" && p.don_id === d.id).reduce((s, p) => s + (p.phieu_kho_dong || []).filter((x) => x.met_lop).reduce((t, x) => t + (x.so_sp || 0), 0), 0);
+      $("dSoSp").value = Math.max(0, (d.so_luong || 0) - daCat);
+      if (daCat) bao("Đơn " + d.ma_don + " đã cắt " + daCat + "/" + d.so_luong + " SP → chỉ kiểm phần còn lại."); $("dMaHang").value = d.ma_don; napDm(); } });
+  $("dLuu").addEventListener("click", async () => {
+    const ma = chuan($("dMaHang").value); if (!ma) return bao("Ghi mã hàng trước.");
+    const ok = dongDm.filter((d) => d.ma_vai && +d.sl_moi_sp > 0);
+    try {
+      const rows = [];
+      for (const d of ok) rows.push({ vat_tu_id: await damBaoVT(d.loai, d.ma_vai, d.ma_mau), sl_moi_sp: +d.sl_moi_sp });
+      await db.luuDinhMuc(ma, rows); bao("Đã lưu định mức " + ma + " (" + rows.length + " vật tư).");
+    } catch (err) { bao("Lỗi: " + err.message); }
+  });
+
+  // ---------- LỊCH SỬ ----------
+  function veLs() {
+    const l = $("lsLoai").value;
+    const ds = phieu.filter((p) => !l || p.loai === l);
+    $("dsPhieu").innerHTML = ds.map((p) => {
+      const d = don.find((x) => x.id === p.don_id), dong = p.phieu_kho_dong || [];
+      const tieuDe = `<b>${esc(p.so_phieu)}</b> · ${ngayVN(p.ngay)} · ${p.loai === "nhap" ? "Nhập từ " + esc(p.ncc || "?") + (p.so_hoa_don ? " · HĐ " + esc(p.so_hoa_don) : "") : "Xuất cho " + esc(d ? d.ma_don + " · " + d.ten_khach : (p.ma_hang || "không gắn đơn"))} · ${dong.length} dòng`;
+      return `<details class="the-phieu"><summary>${tieuDe}</summary><div class="cuon"><table><thead><tr><th>Mã vải</th><th>Mã màu</th><th class="so">Số lượng</th><th>ĐV</th><th class="so">Mét/lớp</th><th class="so">Số lớp</th><th>Size/lớp</th><th class="so">Ra SP</th><th class="so">Đơn giá</th></tr></thead><tbody>` +
+        dong.map((x) => { const v = vtTheoId(x.vat_tu_id); return `<tr><td>${esc(v.ma_vai)}</td><td>${esc(v.ma_mau)}</td><td class="so">${so(x.so_luong)}</td><td>${esc(v.don_vi)}</td><td class="so">${x.met_lop ? so(x.met_lop) : ""}</td><td class="so">${x.so_lop || ""}</td><td>${esc(x.so_do || "")}</td><td class="so">${x.so_sp || ""}</td><td class="so">${x.don_gia ? tien(x.don_gia) : ""}</td></tr>`; }).join("") +
+        `</tbody></table></div>${p.ghi_chu ? '<p class="ghichu">' + esc(p.ghi_chu) + "</p>" : ""}</details>`;
+    }).join("") || '<p class="ghichu">Chưa có phiếu nào.</p>';
+  }
+  $("lsLoai").addEventListener("change", veLs);
+
+  // ---------- NẠP ----------
+  function dienDsMa() {
+    let dl = $("dlMaVai"); if (!dl) { dl = document.createElement("datalist"); dl.id = "dlMaVai"; document.body.appendChild(dl); }
+    dl.innerHTML = [...new Set(ton.map((t) => t.ma_vai))].map((m) => `<option value="${esc(m)}">`).join("");
+    const opt = '<option value="">— chọn đơn —</option>' + don.map((d) => `<option value="${d.id}">${esc(d.ma_don + " · " + d.ten_khach + (d.san_pham ? " · " + d.san_pham : ""))}</option>`).join("");
+    const giu = [$("xDon").value, $("dDon").value];
+    $("xDon").innerHTML = opt; $("dDon").innerHTML = opt; $("xDon").value = giu[0]; $("dDon").value = giu[1];
+  }
+  async function napLai() {
+    [ton, don, phieu] = await Promise.all([db.dsTon(), db.dsDon(), db.dsPhieu()]);
+    dienDsMa(); veTon(); veLs();
+  }
+
+  async function batDau() {
+    if (CHAY_THU) $("thanhThu").classList.remove("an");
+    try {
+      const ph = await db.phien();
+      if (!ph) { location.href = "/"; return; }
+      toi = await db.toi(ph.user.id);
+      if (!toi || toi.trang_thai !== "dang_lam") { $("loiChung").textContent = "Tài khoản chưa được cấp quyền."; return; }
+      $("toi").textContent = toi.ho_ten;
+      $("xNgay").value = homNay(); $("nNgay").value = homNay();
+      await napLai();
+      dongXuat = [dongXuatMoi()]; dongNhap = [dongNhapMoi()]; dongDm = [dongDmMoi()];
+      veXuat(); veNhap(); veDm();
+    } catch (err) {
+      $("loiChung").textContent = /relation|does not exist|schema cache/i.test(err.message) ? "Kho chưa được tạo trên Supabase — cần chạy file supabase/05-kho-vat-tu.sql một lần." : "Lỗi: " + err.message;
+    }
+  }
+  batDau();
+})();
+</script>
+</body>
+</html>
