@@ -109,9 +109,15 @@
     if (a.length < 6) { tb.textContent = "Mật khẩu cần ít nhất 6 ký tự."; tb.className = "thongbao loi"; return; }
     if (a !== b) { tb.textContent = "Hai lần gõ chưa giống nhau."; tb.className = "thongbao loi"; return; }
     $("nutDoiMK").disabled = true;
-    const { error } = await sb.auth.updateUser({ password: a });
+    // 1) hàm riêng doi_mat_khau (file 06) · 2) Quản trị: dat_lai_mat_khau cho chính mình · 3) Supabase Auth
+    const { data: s } = await sb.auth.getSession();
+    const uid = s.session && s.session.user.id;
+    let r = await sb.rpc("doi_mat_khau", { p_mat_khau: a });
+    if (r.error && uid) { const r2 = await sb.rpc("dat_lai_mat_khau", { p_id: uid, p_mat_khau: a }); if (!r2.error) r = r2; }
+    if (r.error) { const r3 = await sb.auth.updateUser({ password: a }); if (!r3.error) r = r3; else r = { error: r3.error }; }
     $("nutDoiMK").disabled = false;
-    if (error) { tb.textContent = "Chưa đổi được: " + error.message; tb.className = "thongbao loi"; return; }
+    const error = r.error;
+    if (error) { tb.textContent = "Chưa đổi được: " + error.message + " — chụp dòng này gửi Claude."; tb.className = "thongbao loi"; return; }
     $("mkMoi").value = ""; $("mkMoi2").value = "";
     tb.textContent = "Đã đổi mật khẩu. Lần sau đăng nhập dùng mật khẩu mới."; tb.className = "thongbao";
   });
