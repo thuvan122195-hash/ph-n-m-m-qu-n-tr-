@@ -21,7 +21,15 @@ module.exports = async (req, res) => {
       const d = await r.json().catch(() => null);
       supa.doc_duoc_so_ghe = Array.isArray(d) ? d.length : ("lỗi " + r.status);
     }
+    // Kiểm mã AI: gọi danh sách mô hình (miễn phí), chỉ báo đúng/sai.
+    const ak = String(process.env.ANTHROPIC_API_KEY || "").trim();
+    const ai = { co_ma: !!ak, dung_dang: ak.startsWith("sk-ant-"), do_dai: ak.length };
+    if (ak) {
+      const r = await fetch("https://api.anthropic.com/v1/models", { headers: { "x-api-key": ak, "anthropic-version": "2023-06-01" } });
+      ai.goi_thu = r.ok ? "được" : "lỗi " + r.status;
+    }
     res.status(200).json({
+      ai,
       supabase: supa,
       hinh_dang_ma: dang,
       bot: me && me.result ? (me.result.account_name || me.result.display_name || me.result.id) : me,
