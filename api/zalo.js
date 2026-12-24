@@ -45,10 +45,19 @@ function duocTaoDon(g) {
 const patch = (path, body) => db(path, { method: "PATCH", body, headers: { Prefer: "return=representation" } });
 const layNhap = async (zaloId) => (await db("zalo_tin?select=id,noi_dung&loai=eq.don_nhap&zalo_id=eq." + e(zaloId) + "&tao_luc=gte." + e(truoc(3 * 24 * 60)) + "&order=id.desc&limit=1"))[0] || null;
 
+const gonMa = (s) => String(s || "").replace(/[^\p{L}\p{N}]/gu, "").toUpperCase();
+
 async function donTrung(d) {
-  if (!d.ma_hang) return [];
-  const ma = d.ma_hang.replace(/[^\p{L}\p{N}]/gu, "*");
-  return db("don_hang?select=ma_don,ten_khach,so_luong&hoan_tat=eq.false&san_pham=ilike." + e("*" + ma + "*") + "&limit=5");
+  const ma = gonMa(d.ma_hang);
+  if (!ma) return [];
+  const r = await db("don_hang?select=id,ma_don,ten_khach,san_pham,so_luong,han_giao,don_gia_gia_cong,ghi_chu&hoan_tat=eq.false&san_pham=ilike." + e("*" + d.ma_hang.replace(/[^\p{L}\p{N}]/gu, "*") + "*") + "&order=ma_don&limit=20");
+  // TPDAM15 không phải TPDAM150: sau mã không được còn chữ số.
+  return r.filter((x) => { const s = gonMa(x.san_pham), i = s.indexOf(ma); return i >= 0 && !/\d/.test(s[i + ma.length] || ""); });
+}
+
+function dongDinhMuc(d) {
+  if (!Array.isArray(d.dinh_muc)) return d.dinh_muc ? ["Định mức: " + d.dinh_muc] : []; // đơn nháp kiểu cũ
+  return d.dinh_muc.length ? ["Định mức 1 cái:", ...d.dinh_muc.map((x) => "- " + [x.ten || { vai: "Vải", ren: "Ren", phu_lieu: "Phụ liệu" }[x.loai], x.ma, x.mau].filter(Boolean).join(" ") + ": " + (x.so_luong ? String(x.so_luong).replace(".", ",") + " " + x.don_vi : "chưa rõ lượng"))] : [];
 }
 
 function soLuong(d) { return Math.round(d.tong_so_luong || d.chi_tiet.reduce((t, c) => t + c.so_luong, 0)) || null; }
@@ -80,14 +89,16 @@ async function tomTat(ds) {
       d.so_cat_thuc_te && "Đã cắt: " + d.so_cat_thuc_te + " cái",
       laNgay(d.ngay_giao) && "Ngày giao: " + ngayVN(d.ngay_giao),
       d.gia_ban && "Giá bán: " + tien(d.gia_ban),
+      d.gia_san_xuat && "Giá sản xuất: " + tien(d.gia_san_xuat),
       d.gia_cong && "Công may: " + tien(d.gia_cong) + "/cái",
       d.ve_tinh && "Vệ tinh: " + d.ve_tinh,
-      d.dinh_muc && "Định mức: " + d.dinh_muc,
+      ...dongDinhMuc(d),
+      d.tieu_chuan && "Tiêu chuẩn: " + d.tieu_chuan,
       d.luu_y && "Lưu ý: " + d.luu_y,
       thieu.length && "⚠ Còn thiếu: " + thieu.join(", "),
       lech && "⚠ Cộng màu × size ra " + cong + " cái, khác tổng " + d.tong_so_luong + " cái.",
       ...d.cho_chua_chac.map((x) => "⚠ Xem lại: " + x),
-      trung.length && "⚠ Mã hàng này đã có trên bảng: " + trung.map((t) => t.ma_don + " (" + (t.so_luong || "?") + " cái)").join(", ") + ". Nhắn \"đúng\" sẽ tạo thêm đơn MỚI; nếu trùng thì nhắn \"huỷ\".",
+      trung.length && "⚠ Mã hàng này đã có trên bảng: " + trung.map((t) => t.ma_don + " (" + (t.so_luong || "?") + " cái)").join(", ") + ".\n→ Phiếu này của đơn đã có: nhắn \"gộp" + (trung.length > 1 ? " " + trung[0].ma_don : "") + "\"" + (trung.length > 1 ? " (chọn đúng mã đơn)" : "") + ".\n→ Là đơn MỚI: nhắn \"đúng\".",
     ].filter(Boolean).join("\n"));
   }
   return "Bot đọc được:\n\n" + khoi.join("\n\n") + "\n\nNhắn \"đúng\" để ghi vào bảng đơn.\nSai hoặc thiếu thì nhắn chỗ cần sửa (VD: tổng 120 cái, giao 15/1).\nNhắn \"huỷ\" để bỏ.";
@@ -126,11 +137,65 @@ async function maDonMoi() {
   return dau + String(lon + 1).padStart(2, "0");
 }
 
+// Giá, định mức, tiêu chuẩn nằm ở don_phieu (chỉ Quản lý xem), không nằm trên bảng đơn ai cũng thấy.
+// Phiếu gửi thêm chỉ ghi phần nó có, không xoá phần đã lưu trước. Trả về câu báo nếu không lưu được.
+async function luuPhieu(donId, d, ma) {
+  const row = { don_id: donId, nguon: "Bot Zalo · " + ma, sua_luc: new Date().toISOString() };
+  if (d.gia_ban) row.gia_ban = d.gia_ban;
+  if (d.gia_san_xuat) row.gia_san_xuat = d.gia_san_xuat;
+  if (d.so_cat_thuc_te) row.so_cat = Math.round(d.so_cat_thuc_te);
+  if (d.chi_tiet.length) row.chi_tiet = d.chi_tiet;
+  if (Array.isArray(d.dinh_muc) && d.dinh_muc.length) row.dinh_muc = d.dinh_muc;
+  if (d.tieu_chuan) row.tieu_chuan = d.tieu_chuan;
+  try { await db("don_phieu?on_conflict=don_id", { method: "POST", body: row, headers: { Prefer: "resolution=merge-duplicates" } }); return ""; }
+  catch (err) { console.error("LUU PHIEU LOI", err.message); return " (chưa lưu được giá và định mức, báo người quản lý)"; }
+}
+
+async function gopDon(nguoi, nhap, maChon) {
+  const { chatId, ma } = nguoi;
+  const ds = JSON.parse(nhap.noi_dung);
+  if (maChon && ds.length > 1) return traLoi(chatId, "Đang có " + ds.length + " đơn chờ nên không gộp chung vào một mã được. Nhắn \"gộp\" để từng phiếu vào đúng đơn của nó.");
+  const cap = [];
+  for (const d of ds) {
+    const t = await donTrung(d);
+    const chon = maChon ? t.filter((x) => x.ma_don === maChon) : t;
+    if (chon.length !== 1) return traLoi(chatId, !t.length ? "Không thấy đơn " + (d.ma_hang || "này") + " trên bảng để gộp. Nhắn \"đúng\" để tạo đơn mới."
+      : "Mã " + d.ma_hang + " đang có: " + t.map((x) => x.ma_don + " (" + x.ten_khach + ", " + (x.so_luong || "?") + " cái)").join("; ") + ".\nNhắn rõ mã đơn, VD: gộp " + t[0].ma_don);
+    cap.push([d, chon[0]]);
+  }
+  if (new Set(cap.map(([, x]) => x.id)).size !== cap.length) return traLoi(chatId, "Hai phiếu đang chờ cùng trỏ về một đơn. Nhắn \"huỷ\" rồi gửi lại từng phiếu giúp bot.");
+  const giu = await patch("zalo_tin?id=eq." + nhap.id + "&loai=eq.don_nhap", { loai: "don_dang_ghi" });
+  if (!giu.length) return;
+  const xong = [];
+  try {
+    for (const [d, x] of cap) {
+      const them = {}, sl = soLuong(d), lech = [];
+      if (!x.so_luong && sl) them.so_luong = sl;
+      if (!x.han_giao && laNgay(d.ngay_giao)) them.han_giao = d.ngay_giao;
+      if (!x.don_gia_gia_cong && d.gia_cong) them.don_gia_gia_cong = Math.round(d.gia_cong);
+      if (x.so_luong && sl && x.so_luong !== sl) lech.push("số lượng: bảng " + x.so_luong + ", phiếu " + sl);
+      if (x.han_giao && laNgay(d.ngay_giao) && x.han_giao !== d.ngay_giao) lech.push("ngày giao: bảng " + ngayVN(x.han_giao) + ", phiếu " + ngayVN(d.ngay_giao));
+      if (x.don_gia_gia_cong && d.gia_cong && x.don_gia_gia_cong !== Math.round(d.gia_cong)) lech.push("công may: bảng " + tien(x.don_gia_gia_cong) + ", phiếu " + tien(d.gia_cong));
+      const ghi = [d.luu_y && "Lưu ý: " + d.luu_y, d.so_cat_thuc_te && "Đã cắt: " + d.so_cat_thuc_te + " cái"].filter(Boolean).filter((g) => !String(x.ghi_chu || "").includes(g));
+      if (ghi.length) them.ghi_chu = [x.ghi_chu, ...ghi].filter(Boolean).join("\n");
+      if (Object.keys(them).length) await patch("don_hang?id=eq." + x.id, them);
+      const loiPhieu = await luuPhieu(x.id, d, ma);
+      d.ma_don = x.ma_don;
+      xong.push(x.ma_don + " · " + x.ten_khach + loiPhieu + (lech.length ? "\n⚠ Lệch, bot GIỮ số trên bảng: " + lech.join("; ") : ""));
+    }
+  } catch (err) {
+    await patch("zalo_tin?id=eq." + nhap.id, { loai: "don_nhap", noi_dung: JSON.stringify(ds.filter((d) => !d.ma_don)) });
+    if (xong.length) await traLoi(chatId, "Đã bổ sung: " + xong.join("\n"));
+    throw err;
+  }
+  await patch("zalo_tin?id=eq." + nhap.id, { loai: "don_da_ghi", noi_dung: JSON.stringify(ds) });
+  await traLoi(chatId, "Đã bổ sung phiếu vào đơn có sẵn:\n" + xong.join("\n"));
+}
+
 async function ghiMotDon(d, ma) {
-  // Giá bán KHÔNG ghi vào đơn: mọi nhân viên đều xem được bảng đơn. Giá vẫn nằm trong bản lưu của bot (chỉ Quản lý xem).
   const ghiChu = [
     ...gomMau(d), d.chat_lieu && "Chất liệu: " + d.chat_lieu, d.so_cat_thuc_te && "Đã cắt: " + d.so_cat_thuc_te + " cái",
-    d.ve_tinh && "Vệ tinh: " + d.ve_tinh, d.dinh_muc && "Định mức: " + d.dinh_muc, d.luu_y && "Lưu ý: " + d.luu_y, "Bot Zalo ghi · " + ma,
+    d.ve_tinh && "Vệ tinh: " + d.ve_tinh, d.luu_y && "Lưu ý: " + d.luu_y, "Bot Zalo ghi · " + ma,
   ].filter(Boolean).join("\n");
   const row = {
     ten_khach: d.ten_khach, san_pham: [d.ma_hang, d.ten_sp].filter(Boolean).join(" · ") || null, so_luong: soLuong(d), chang: 1,
@@ -138,7 +203,7 @@ async function ghiMotDon(d, ma) {
   };
   for (let lan = 0; ; lan++) {
     row.ma_don = await maDonMoi();
-    try { await db("don_hang", { method: "POST", body: row }); return row.ma_don; }
+    try { const [moi] = await db("don_hang?select=id", { method: "POST", body: row, headers: { Prefer: "return=representation" } }); return { ma_don: row.ma_don, id: moi.id }; }
     catch (err) { if (lan >= 3 || !/duplicate key/.test(err.message)) throw err; }
   }
 }
@@ -152,7 +217,7 @@ async function ghiDon(nguoi, nhap) {
   if (!giu.length) return;
   const xong = [];
   try {
-    for (const d of ds) { const m = await ghiMotDon(d, ma); d.ma_don = m; xong.push(m + " · " + [d.ma_hang, d.ten_khach].filter(Boolean).join(" · ")); }
+    for (const d of ds) { const m = await ghiMotDon(d, ma); d.ma_don = m.ma_don; const loiPhieu = await luuPhieu(m.id, d, ma); xong.push(m.ma_don + " · " + [d.ma_hang, d.ten_khach].filter(Boolean).join(" · ") + loiPhieu); }
   } catch (err) {
     const con = ds.filter((d) => !d.ma_don);
     await patch("zalo_tin?id=eq." + nhap.id, { loai: "don_nhap", noi_dung: JSON.stringify(con) });
@@ -200,6 +265,11 @@ async function xuLy(body) {
       const nhap = await layNhap(zaloId);
       return nhap ? await ghiDon(nguoi, nhap) : await traLoi(chatId, "Không có đơn nào đang chờ ghi. Gửi ảnh đơn vào đây nhé.");
     }
+    const g = !coAnh && lenh.match(/^gop(?:\s+(?:vao\s+)?(?:don\s+)?(dh[0-9-]+))?$/);
+    if (g) {
+      const nhap = await layNhap(zaloId);
+      return nhap ? await gopDon(nguoi, nhap, g[1] ? g[1].toUpperCase() : null) : await traLoi(chatId, "Không có phiếu nào đang chờ. Gửi ảnh phiếu vào đây nhé.");
+    }
     if (!coAnh && /^(huy|huy don|bo|bo don)$/.test(lenh)) {
       const r = await patch("zalo_tin?loai=eq.don_nhap&zalo_id=eq." + e(zaloId), { loai: "don_huy" });
       return await traLoi(chatId, r.length ? "Đã bỏ đơn đang chờ, chưa ghi gì vào bảng." : "Không có đơn nào đang chờ.");
@@ -221,7 +291,7 @@ async function xuLy(body) {
     const doc = anh.slice(-10), bo = anh.slice(0, -10);
     if (bo.length) await patch("zalo_tin?id=in.(" + bo.map((a) => a.id).join(",") + ")", { loai: "image" });
     await traLoi(chatId, "Bot đang đọc " + doc.length + " ảnh, chờ khoảng 1 phút…");
-    await xuLyDoc(nguoi, doc.map((a) => a.id), doc.map((a) => a.anh_url), doc.map((a) => a.noi_dung).filter(Boolean).join("\n"));
+    await xuLyDoc(nguoi, doc.map((a) => a.id), doc.map((a) => a.anh_url), doc.map((a, i) => a.noi_dung && "Ghi chú kèm ảnh số " + (i + 1) + ": " + a.noi_dung).filter(Boolean).join("\n"));
   } catch (err) {
     console.error("ZALO LOI", err.message);
     await db("zalo_tin", { method: "POST", body: { zalo_id: zaloId, loai: "loi", noi_dung: err.message.slice(0, 500) } }).catch(() => {});
