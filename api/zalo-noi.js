@@ -1,5 +1,7 @@
 // Nối Bot VANSILK vào địa chỉ web này (chạy 1 lần, chạy lại không sao). Không trả mã khoá ra ngoài.
 const { goi, webhookSecret } = require("./_zalo");
+const { db } = require("./_db");
+const { kiemAI } = require("./_doc-don");
 
 module.exports = async (req, res) => {
   try {
@@ -26,9 +28,17 @@ module.exports = async (req, res) => {
     const ai = { co_ma: !!ak, dung_dang: ak.startsWith("sk-ant-"), do_dai: ak.length };
     if (ak) {
       const r = await fetch("https://api.anthropic.com/v1/models", { headers: { "x-api-key": ak, "anthropic-version": "2023-06-01" } });
+      ai.khuon_don = await kiemAI();
       ai.goi_thu = r.ok ? "được" : "lỗi " + r.status;
     }
+    // Đếm tin bot nhận 3 ngày qua theo loại (chỉ số lượng + giờ, không lộ nội dung hay người gửi).
+    const tin_3_ngay = {};
+    {
+      const ds = await db("zalo_tin?select=loai,ma_nv,tao_luc&order=id.desc&limit=500&tao_luc=gte." + new Date(Date.now() - 3 * 864e5).toISOString());
+      for (const t of ds) { const k = t.loai + (t.ma_nv ? "" : " (chưa đăng ký)"); const o = tin_3_ngay[k] = tin_3_ngay[k] || { so: 0, moi_nhat: t.tao_luc }; o.so++; }
+    }
     res.status(200).json({
+      tin_3_ngay,
       ai,
       supabase: supa,
       hinh_dang_ma: dang,

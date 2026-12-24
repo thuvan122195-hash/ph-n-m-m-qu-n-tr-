@@ -90,7 +90,7 @@ async function laySoLieu() {
   const [nv, lk, tin, don, gm, qc, ton] = await Promise.all([
     q(sb.from("nhan_vien").select("ma_nv,ho_ten,chuc_vu,trang_thai").eq("trang_thai", "dang_lam")),
     q(sb.from("zalo_lien_ket").select("ma_nv")),
-    q(sb.from("zalo_tin").select("ma_nv,loai,tao_luc").gte("tao_luc", hn + "T00:00:00+07:00")),
+    q(sb.from("zalo_tin").select("ma_nv,loai,tao_luc").in("loai", ["text", "image", "image_da_doc", "khac"]).gte("tao_luc", hn + "T00:00:00+07:00")),
     q(sb.from("don_hang").select("ma_don,ten_khach,san_pham,so_luong,chang,vao_chang_luc,han_giao,da_thu_du,uu_tien").eq("hoan_tat", false)),
     q(sb.from("giao_may").select("so_luong_giao,so_dat,han_tra,ve_tinh(ma,ten)")),
     q(sb.from("qc_lan").select("so_nhan,so_dat,so_sua,hu_may,hu_xuong").eq("ngay", hn)),
