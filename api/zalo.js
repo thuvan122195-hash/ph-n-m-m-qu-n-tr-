@@ -5,7 +5,7 @@ const { goi, webhookSecret } = require("./_zalo");
 const { db } = require("./_db");
 const { docDon } = require("./_doc-don");
 const { soan, thieu: thieuHD } = require("./_hop-dong");
-const { dinhMucCu, nhuCau, truKho, huyPhieu, catThat, tongCai, phieuXuat } = require("./_kho");
+const { ganVai, dinhMucCu, nhuCau, truKho, huyPhieu, catThat, tongCai, phieuXuat } = require("./_kho");
 const { maHang } = require("./_bang-gia");
 const { dienTuDonCu } = require("./_dat-lai");
 
@@ -88,6 +88,7 @@ async function dienTheoMa(d, x) {
     const c = await dinhMucCu(r.ma_hang, r.chi_tiet, { chatLieu: r.chat_lieu, doiVai: !!r.doi_vai }).catch((err) => { console.error("DINH MUC CU LOI", err.message); return null; });
     if (c) { r.dinh_muc = c.dinh_muc; r.dinh_muc_tu = c.tu; }
   }
+  if (Array.isArray(r.dinh_muc)) r.dinh_muc = ganVai(r.dinh_muc, r.chat_lieu);
   return r;
 }
 
@@ -101,7 +102,8 @@ function soLuong(d) { return Math.round(d.tong_so_luong || d.chi_tiet.reduce((t,
 function gomMau(d) {
   const m = new Map();
   for (const c of d.chi_tiet) m.set(c.mau, [...(m.get(c.mau) || []), c.so_luong + (c.size || "")]);
-  return [...m].map(([mau, s]) => (mau || "Chưa rõ màu") + ": " + s.join(" · "));
+  const kd = new Set(d.chi_tiet.filter((c) => c.khach_dua).map((c) => c.mau));
+  return [...m].map(([mau, s]) => (mau || "Chưa rõ màu") + ": " + s.join(" · ") + (kd.has(mau) ? " (vải khách đưa)" : ""));
 }
 
 function thieuGi(d) {
@@ -208,6 +210,11 @@ async function xuLyDoc(nguoi, anhIds, anh, chuGui) {
   }
   if (cu && cu.some((d) => d.dat_lai)) kq.don.forEach((d) => { d.dat_lai = true; });
   if (cu && cu.some((d) => d.phieu_dau_vao)) kq.don.forEach((d) => { d.phieu_dau_vao = true; });
+  // Câu nhắn không mã hàng, không số lượng thì không phải đơn: đừng để nó thành đơn trống.
+  if (!laCat) {
+    kq.don = kq.don.filter((d) => d.ma_hang || d.ten_sp || soLuong(d) || d.bo_sung_ma_don || d.phieu_dau_vao);
+    if (!kq.don.length) return traLoi(chatId, "Bot chưa rõ tin này của đơn nào nên chưa ghi. Nhắn kèm mã đơn hoặc mã hàng giúp bot.");
+  }
   const noi_dung = JSON.stringify(kq.don);
   if (nhap) {
     const r = await patch("zalo_tin?id=eq." + nhap.id + "&loai=eq.don_nhap", { noi_dung, tao_luc: new Date().toISOString() });
@@ -411,7 +418,7 @@ async function ghiMotDon(d, ma) {
     d.ve_tinh && "Vệ tinh: " + d.ve_tinh, d.luu_y && "Lưu ý: " + d.luu_y, "Bot Zalo ghi · " + ma,
   ].filter(Boolean).join("\n");
   const row = {
-    ten_khach: d.ten_khach, san_pham: [d.ma_hang, d.ten_sp].filter(Boolean).join(" · ") || null, so_luong: soLuong(d), chang: changTheoPhieu(d),
+    ten_khach: d.ten_khach, san_pham: [d.ma_hang, d.ten_sp].filter(Boolean).join(" · ") || null, so_luong: soLuong(d), chang: Math.max(5, changTheoPhieu(d)), // đơn gửi qua bot là đơn sản xuất, mẫu đã xong (Sếp dặn 25/12)
     khoa_ky_thuat: !!d.khoa_ky_thuat, khoa_vai: !!d.khoa_vai, khoa_rap: !!d.khoa_rap,
     han_giao: laNgay(d.ngay_giao) ? d.ngay_giao : null, don_gia_gia_cong: d.gia_cong ? Math.round(d.gia_cong) : null, ghi_chu: ghiChu,
   };
@@ -431,6 +438,7 @@ async function ghiDon(nguoi, nhap) {
     const d = await dienTheoMa(goc);
     if ((d.khach_nhieu || []).length) return traLoi(chatId, "Chưa ghi được vì chưa rõ khách nào: " + d.khach_nhieu.join(" / ") + ". Nhắn đủ tên khách giúp bot.");
   }
+  if (ds.some((d) => !d.ma_hang && !d.ten_sp)) return traLoi(chatId, "Chưa ghi được vì thiếu MÃ HÀNG. Nhắn mã hàng (VD: TPDAM200) rồi bot ghi.");
   // Giữ chỗ trước để nhắn "đúng" hai lần không ra hai đơn.
   const giu = await patch("zalo_tin?id=eq." + nhap.id + "&loai=eq.don_nhap", { loai: "don_dang_ghi" });
   if (!giu.length) return;

@@ -47,7 +47,7 @@ function tinhDong(dinhMuc, chiTiet, cat, bangKeo = []) {
   const theoMau = new Map();
   for (const c of cat) { const k = maMau(c.mau), m = theoMau.get(k) || { ma: k, ten: c.mau, so_cai: 0 }; m.so_cai += c.so_cai; theoMau.set(k, m); }
   const tong = tongCai(cat), dong = [], bao = [], phu = new Set();
-  const coChinh = dinhMuc.some(laChinh);
+  const coChinh = dinhMuc.some(laChinh), khachDua = new Set((chiTiet || []).filter((c) => c.khach_dua).map((c) => maMau(c.ma_mau || c.mau)));
   for (const i of [...dinhMuc].sort((a, b) => laChinh(b) - laChinh(a))) {
     const nhan = i.ten || i.ma || "vật tư";
     if (!(i.so_luong > 0)) { bao.push("⚠ " + nhan + ": định mức chưa ghi lượng cho 1 cái, chưa trừ."); continue; }
@@ -62,6 +62,7 @@ function tinhDong(dinhMuc, chiTiet, cat, bangKeo = []) {
         const ct = (chiTiet || []).find((c) => c.ma_vai && maMau(c.ma_mau || c.mau) === m.ma);
         them(m.ma, m.so_cai, ct && ct.ma_vai);
         dong[dong.length - 1].chinh = true;
+        if (khachDua.has(m.ma)) dong[dong.length - 1].khach = true; // riêng màu này là vải khách đưa
       }
       continue;
     }
@@ -137,7 +138,7 @@ async function nhuCau(d) {
   for (const l of dong) { const k = [gon(l.ma || l.ten), gon(l.mau), l.don_vi].join("|"), g = gom.get(k) || { ...l, luong: 0 }; g.luong += l.moi_cai * l.so_cai; gom.set(k, g); }
   const ra = [...gom.values()].map((l) => {
     const dau = "- " + [l.ma || l.ten || "Vải chính", l.mau].filter(Boolean).join(" ") + ": cần " + so(l.luong) + " " + l.don_vi;
-    if (l.loai === "vai" && d.loai_don === "khach_dua_vai") return dau + " (khách đưa vải)";
+    if (l.khach || (l.loai === "vai" && d.loai_don === "khach_dua_vai")) return dau + " (khách đưa vải)";
     if (!gon(l.ma) && !gon(l.ten)) return dau + ", ⚠ phiếu chưa ghi mã vải nên chưa so được kho";
     const v = ton.filter((t) => (l.ma ? gon(t.ma_vai) === gon(l.ma) : gon(t.ten) === gon(l.ten) || gon(t.ma_vai) === gon(l.ten)) && gon(t.ma_mau) === gon(l.mau));
     if (v.length !== 1 || donVi(v[0].don_vi) !== l.don_vi) return dau + ", kho chưa có mã này";
@@ -219,7 +220,7 @@ async function truKho(x, d, ma, ngay, ep) {
   const kho = await db("vat_tu?select=id,loai,ma_vai,ma_mau,ten,don_vi"), ghi = [], khachVai = tt.loai_don === "khach_dua_vai";
   for (const l of dong) {
     const nhan = [l.ma || l.ten || "Vải chính", l.mau].filter(Boolean).join(" "), luong = tron(l.moi_cai * l.so_cai), tinh = so(l.moi_cai) + " × " + l.so_cai + " = " + so(luong) + " " + l.don_vi;
-    if (khachVai && l.loai === "vai") { bao.push("- " + nhan + ": " + tinh + " (vải khách đưa, không trừ kho mình)"); continue; }
+    if (l.khach || (khachVai && l.loai === "vai")) { bao.push("- " + nhan + ": " + tinh + " (vải khách đưa, không trừ kho mình)"); continue; }
     const { v, loi, moi: la } = await timVatTu(kho, l);
     if (loi) { bao.push("⚠ " + nhan + ": " + loi + ", chưa trừ " + so(luong) + " " + l.don_vi + "."); continue; }
     if (donVi(v.don_vi) !== l.don_vi) { bao.push("⚠ " + nhan + ": kho tính bằng " + v.don_vi + " mà định mức ghi " + l.don_vi + ", chưa trừ."); continue; }
@@ -262,4 +263,10 @@ async function huyPhieu(soPhieu, ma, moc) {
   return "Đã huỷ phiếu " + soPhieu + ", kho cộng lại như trước. Gửi lại ảnh sổ cắt đúng để bot trừ lại.";
 }
 
-module.exports = { dinhMucCu, nhuCau, truKho, huyPhieu, catThat, tongCai, phieuXuat };
+// Phiếu chỉ ghi "Vải chính 3 m" mà đơn có đúng một chất liệu thì vải chính là chất liệu đó.
+function ganVai(dinhMuc, chatLieu) {
+  const c = String(chatLieu || "").trim();
+  return !c || /[,;+/&]/.test(c) ? dinhMuc : dinhMuc.map((i) => laChinh(i) && !i.ma && !gon(tenGoc(i.ten).replace(/^vải$/i, "")) ? { ...i, ten: c } : i);
+}
+
+module.exports = { ganVai, dinhMucCu, nhuCau, truKho, huyPhieu, catThat, tongCai, phieuXuat };

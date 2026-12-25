@@ -10,7 +10,7 @@ const SCHEMA = obj({
     type: "array",
     items: obj({
       ma_hang: chu, ten_sp: chu, ten_khach: chu, chat_lieu: chu,
-      chi_tiet: { type: "array", items: obj({ mau: chu, ma_vai: chu, size: chu, so_luong: so }) },
+      chi_tiet: { type: "array", items: obj({ mau: chu, ma_vai: chu, size: chu, so_luong: so, khach_dua: dung }) },
       tong_so_luong: so, ngay_giao: chu, gia_ban: so, gia_san_xuat: so, gia_cong: so, ve_tinh: chu, so_cat_thuc_te: so,
       dinh_muc: { type: "array", items: obj({ loai: { type: "string", enum: ["vai", "ren", "phu_lieu"] }, ma: chu, mau: chu, ten: chu, so_luong: so, don_vi: chu, vai_chinh: dung }) },
       cat: { type: "array", items: obj({ mau: chu, vai_chinh: dung, so_do: chu, so_lop: so, met_lop: so, so_cai: so }) },
@@ -28,9 +28,13 @@ Việc của bạn: trả về ĐỦ danh sách đơn sau khi gộp thông tin m
 Quy tắc:
 - Chỉ ghi điều nhìn thấy. Không có hoặc không đọc được: chữ để "", số để 0. Không suy đoán. Chỗ mờ, khó đọc, hoặc các ảnh ghi khác nhau: nêu ngắn gọn trong cho_chua_chac.
 - Mã hàng dạng TPDAM200, TPAO32, TPCV22, TPSET06, TPQUAN04. Tiền tố TP = khách Tiên Phạm.
-- Màu × size: "20S20M20L" = 20 S, 20 M, 20 L. "8-8" hoặc "4-4" = S rồi M. "mm8" = mỗi màu 8 cái. "4m" = 4 cái size M. "tg" = tráng gương. Mỗi cặp màu + size là một dòng chi_tiet; số sau tên màu (đỏ 73, nâu 42) là mã màu, ghi trong mau.
+- Màu × size: "20S20M20L" = 20 S, 20 M, 20 L. "8-8" hoặc "4-4" = số cái của hai size, KHÔNG mặc định S và M: xem size ghi trên phiếu triển khai cùng mã hàng. Size khoanh tròn hoặc ghi "mẫu" là size may mẫu: "M mẫu + L + XL" với "4-4" = 4 L, 4 XL (đã đủ hai size nên bỏ size mẫu); "M mẫu + L" với "4-4" = 4 M, 4 L (chưa đủ thì tính cả size mẫu). Không có chỗ nào ghi size thì để S rồi M và nêu trong cho_chua_chac. "mm8" = mỗi màu 8 cái. "4m" = 4 cái size M. "tg" = tráng gương. Mỗi cặp màu + size là một dòng chi_tiet; số sau tên màu (đỏ 73, nâu 42) là mã màu, ghi trong mau.
 - tong_so_luong: số tổng ghi trên phiếu; không ghi thì cộng chi_tiet. Tổng ghi trên phiếu khác tổng cộng lại: nêu trong cho_chua_chac.
 - Tiền tính bằng đồng: "225" hay "225k" ở ô giá bán = 225000. gia_cong = tiền may 1 cái; ô "May" trên phiếu triển khai là nghìn đồng (42 = 42000).
+- PHIẾU TRIỂN KHAI MÃ HÀNG (Sếp dặn): số viết tay ở ô "Phiên bản mẫu" là GIÁ BÁN, nghìn đồng (358 = 358000). Số ở ô "May" ghi vào CẢ gia_cong và gia_san_xuat (60 = 60000), dù câu dưới dặn đừng chép.
+- Đuôi tên mã hàng trên thẻ Trello là TÊN KHÁCH: "TPDAM135-Harley Vy Vy" → ten_sp Harley, ten_khach Vy Vy; "Chân váy pha ren TRINH Q1" → khách TRINH Q1.
+- chi_tiet.khach_dua = true chỉ cho màu mà phiếu hoặc người gửi nói là vải khách đưa ("xanh lá vy là vải khách đưa"); còn lại false.
+- Câu nhắn báo tình hình (thiếu vải, cắt bù…) mà không rõ mã hàng nào thì KHÔNG tạo đơn mới từ câu đó.
 - gia_san_xuat = giá sản xuất / giá thành / giá vốn 1 cái nếu phiếu có ghi; đừng chép tiền may vào đây, cũng đừng tự cộng.
 - dinh_muc = nguyên phụ liệu cho 1 SẢN PHẨM, mỗi thứ một dòng (vải, ren, dây kéo, keo, nút, nhãn…): ma và mau là mã vật tư và mã màu nếu có, so_luong là lượng dùng cho 1 cái, don_vi như m, cái, cuộn. Định mức thời gian (phút cắt / may / ủi) KHÔNG phải nguyên liệu: ghi vào luu_y.
 - tieu_chuan = yêu cầu chất lượng: thông số thành phẩm, dung sai, tỉ lệ lỗi cho phép, yêu cầu đường may, là ủi, đóng gói. luu_y = dặn dò khác.
