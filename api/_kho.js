@@ -4,6 +4,9 @@ const { db } = require("./_db");
 const { maHang } = require("./_bang-gia");
 
 const e = encodeURIComponent;
+// Sếp dặn 25/12/2026: CHƯA trừ kho cho tới khi nạp tồn thật của xưởng (dự kiến thứ 2, 28/12). Sổ cắt vẫn lưu vào cat_cho.
+// Nạp tồn xong thì đổi mặc định thành "bat"; gọi truKho(đơn, { cat: [] }, …) để trừ các sổ cắt đang chờ.
+const TAM_NGUNG = (process.env.TRU_KHO || "ngung") !== "bat";
 const boDau = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
 const gon = (s) => boDau(s).toUpperCase().replace(/[^A-Z0-9]/g, "");
 const chuan = (s) => String(s || "").normalize("NFC").trim().toUpperCase().replace(/\s+/g, " ");
@@ -130,16 +133,17 @@ async function nhuCau(d) {
   if (!cat.length) {
     const n = d.tong_so_luong, dm = d.dinh_muc.filter((i) => i.so_luong > 0);
     if (!(n > 0)) return "⚠ Phiếu chưa có số lượng nên chưa tính được vải cần.";
-    return ["VẬT TƯ CẦN CHO " + n + " CÁI:", ...dm.map((i) => "- " + ([i.ten, i.ma].filter(Boolean).join(" ") || "Vải chính") + ": " + so(i.so_luong * n) + " " + i.don_vi), "⚠ Chưa chia số cái theo màu nên chưa so được kho. Khi có sổ cắt, bot trừ kho theo màu cắt thật."].join("\n");
+    return ["VẬT TƯ CẦN CHO " + n + " CÁI:", ...dm.map((i) => "- " + ([i.ten, i.ma].filter(Boolean).join(" ") || "Vải chính") + ": " + so(i.so_luong * n) + " " + i.don_vi), "⚠ Chưa chia số cái theo màu nên chưa so được kho. " + (TAM_NGUNG ? "" : "Khi có sổ cắt, bot trừ kho theo màu cắt thật.")].join("\n");
   }
   const bangKeo = d.dinh_muc.some(laDayKeo) ? await db("mau_day_keo?select=ma_vai,ma_mau,ma_day_keo,ma_mau_day_keo") : [];
-  const { dong, bao } = tinhDong(d.dinh_muc, d.chi_tiet, cat, bangKeo), ton = await db("ton_kho?select=id,loai,ma_vai,ma_mau,ten,don_vi,ton");
+  const { dong, bao } = tinhDong(d.dinh_muc, d.chi_tiet, cat, bangKeo), ton = TAM_NGUNG ? [] : await db("ton_kho?select=id,loai,ma_vai,ma_mau,ten,don_vi,ton");
   const gom = new Map();
   for (const l of dong) { const k = [gon(l.ma || l.ten), gon(l.mau), l.don_vi].join("|"), g = gom.get(k) || { ...l, luong: 0 }; g.luong += l.moi_cai * l.so_cai; gom.set(k, g); }
   const ra = [...gom.values()].map((l) => {
     const dau = "- " + [l.ma || l.ten || "Vải chính", l.mau].filter(Boolean).join(" ") + ": cần " + so(l.luong) + " " + l.don_vi;
     if (l.khach || (l.loai === "vai" && d.loai_don === "khach_dua_vai")) return dau + " (khách đưa vải)";
-    if (!gon(l.ma) && !gon(l.ten)) return dau + ", ⚠ phiếu chưa ghi mã vải nên chưa so được kho";
+    if (!gon(l.ma) && !gon(l.ten)) return dau + ", ⚠ phiếu chưa ghi mã vải nên chưa biết vải nào";
+    if (TAM_NGUNG) return dau;
     const v = ton.filter((t) => (l.ma ? gon(t.ma_vai) === gon(l.ma) : gon(t.ten) === gon(l.ten) || gon(t.ma_vai) === gon(l.ten)) && gon(t.ma_mau) === gon(l.mau));
     if (v.length !== 1 || donVi(v[0].don_vi) !== l.don_vi) return dau + ", kho chưa có mã này";
     const co = +v[0].ton, thieu = l.luong - co;
@@ -202,6 +206,12 @@ async function truKho(x, d, ma, ngay, ep) {
     ...cat.map((c) => "- " + (c.mau || "Chưa rõ màu") + (c.so_do ? " " + c.so_do : "") + ": " + c.so_cai + " cái")];
   if (lap.length) dauBao.push("(Bỏ qua dòng đã trừ trước: " + lap.map((c) => c.mau + " " + c.so_cai).join(", ") + ")");
   const soCat = Math.max(tongMoi, daCat.length ? 0 : p.so_cat || 0);
+
+  if (TAM_NGUNG) {
+    await luuThongTin(x.id, { ...tt, da_cat: daCat, cat_cho: cat }, { so_cat: soCat });
+    const n = await ghiSoCat(x, soCat);
+    return { text: ["ĐÃ LƯU SỔ CẮT, CHƯA TRỪ KHO", ...dauBao, "Kho đang chờ nạp số tồn thật của xưởng. Nạp xong, số cắt này mới được trừ.", "Sai thì báo Quản lý sửa, đừng gửi lại.", n].filter(Boolean).join("\n") };
+  }
 
   let dmTu = "";
   if (!(Array.isArray(p.dinh_muc) && p.dinh_muc.length)) {

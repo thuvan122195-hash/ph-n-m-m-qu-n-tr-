@@ -230,7 +230,7 @@ async function xuLyDoc(nguoi, anhIds, anh, chuGui) {
   await traLoi(chatId, await tomTat(kq.don, false, nguoi));
 }
 
-// Sổ cắt: tìm đúng đơn rồi trừ kho luôn. Chỉ dừng lại hỏi khi không rõ đơn nào, chữ mờ, hoặc số vô lý.
+// Sổ cắt: tìm đúng đơn rồi trừ kho luôn (đang tạm ngưng trừ, xem TAM_NGUNG trong _kho.js). Chỉ dừng lại hỏi khi không rõ đơn nào, chữ mờ, hoặc số vô lý.
 async function catDon(nguoi, nhap, maChon, ep) {
   const { chatId, ma } = nguoi, ds = JSON.parse(nhap.noi_dung), xong = [], con = [];
   if (maChon && ds.length > 1) return traLoi(chatId, "Đang có " + ds.length + " mã hàng chờ trong sổ cắt. Gửi riêng từng mã giúp bot, kèm chữ mã đơn.");
