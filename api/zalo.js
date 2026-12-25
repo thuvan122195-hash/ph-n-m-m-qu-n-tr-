@@ -4,6 +4,7 @@
 const { goi, webhookSecret } = require("./_zalo");
 const { db } = require("./_db");
 const { docDon } = require("./_doc-don");
+const { soan, thieu: thieuHD } = require("./_hop-dong");
 const { truKho, huyPhieu, catThat, tongCai, phieuXuat } = require("./_kho");
 
 const e = encodeURIComponent;
@@ -225,6 +226,36 @@ async function truKhoKem(x, d, ma) {
   } catch (err) { console.error("TRU KHO LOI", err.message); return "\n⚠ Chưa trừ được kho, gửi lại riêng ảnh sổ cắt giúp bot."; }
 }
 
+// Lên đơn xong thì soạn luôn hợp đồng nháp. Đơn đã ghi rồi nên lỗi ở đây chỉ báo, không ném ra.
+const LOAI_HD = { mua_ban: "sản xuất và cung ứng", gia_cong: "gia công" };
+const baoHD = (k) => k.can ? "Chưa soạn hợp đồng: " + k.can
+  : "Hợp đồng " + (k.hd.trang_thai === "nhap" ? "nháp " : "") + k.hd.so_hd + " (" + LOAI_HD[k.hd.loai] + ")" + (k.co_san ? " đã có từ trước." : " đã soạn.") + (thieuHD(k.hd.thong_tin).length ? " Còn trống: " + thieuHD(k.hd.thong_tin).join(", ") + "." : "");
+async function soanKem(donId, ma, canGia) {
+  try { const k = await soan({ don_id: donId, ma }); return k.co_san || (k.can && !canGia) ? "" : "\n" + baoHD(k); }
+  catch (err) { console.error("SOAN HD LOI", err.message); return "\n⚠ Chưa soạn được hợp đồng, nhắn lại sau: hợp đồng DH…"; }
+}
+
+// "hợp đồng DH… [gia công | mua vải]"
+async function lamHopDong(nguoi, maDon, loai) {
+  const [x] = await db("don_hang?select=id&ma_don=eq." + e(maDon));
+  if (!x) return "Không thấy đơn " + maDon + " trên bảng.";
+  const k = await soan({ don_id: x.id, loai, ma: nguoi.ma });
+  if (k.can) return k.can + (/Chưa rõ loại/.test(k.can) ? "\nNhắn: hợp đồng " + maDon + " mua vải, hoặc: hợp đồng " + maDon + " gia công" : /giá bán/.test(k.can) ? "\nNhắn giá bán vào phiếu bổ sung, hoặc HCNS điền giá ở trang Hợp đồng." : "");
+  return baoHD(k) + "\nXem và tải ở trang Hợp đồng.";
+}
+
+// "duyệt hợp đồng DH…": chỉ Giám đốc (quyền Quản trị)
+async function duyetHopDong(maDon, ghe) {
+  if (ghe.vai_tro !== "admin") return "Chỉ Giám đốc đồng ý hợp đồng được.";
+  const [hd] = await db("hop_dong?select=id,so_hd,trang_thai,thong_tin&ma_don=eq." + e(maDon) + "&order=tao_luc.desc&limit=1");
+  if (!hd) return "Đơn " + maDon + " chưa có hợp đồng. Nhắn: hợp đồng " + maDon;
+  if (hd.trang_thai !== "nhap") return "Hợp đồng " + hd.so_hd + " đã được đồng ý rồi.";
+  const t = thieuHD(hd.thong_tin);
+  if (t.length) return "Hợp đồng " + hd.so_hd + " còn trống: " + t.join(", ") + ". HCNS điền đủ ở trang Hợp đồng rồi Sếp duyệt lại.";
+  await patch("hop_dong?id=eq." + hd.id + "&trang_thai=eq.nhap", { trang_thai: "da_duyet", duyet_boi: ghe.id });
+  return "Đã đồng ý hợp đồng " + hd.so_hd + ". Sale tải ở trang Hợp đồng để gửi khách ký.";
+}
+
 async function maDonMoi() {
   const dau = "DH" + homNay().slice(2).replace(/-/g, "") + "-";
   const r = await db("don_hang?select=ma_don&ma_don=like." + e(dau + "*"));
@@ -321,7 +352,7 @@ async function gopDon(nguoi, nhap, maChon) {
       const chang = changTheoPhieu(d, x);
       if (chang > x.chang) them.chang = chang;
       if (Object.keys(them).length) await patch("don_hang?id=eq." + x.id, them);
-      const loiPhieu = await luuPhieu(x.id, d, ma) + giao.map((g) => "\n" + g).join("") + await truKhoKem(x, d, ma);
+      const loiPhieu = await luuPhieu(x.id, d, ma) + giao.map((g) => "\n" + g).join("") + await truKhoKem(x, d, ma) + await soanKem(x.id, ma, false);
       d.ma_don = x.ma_don;
       xong.push(x.ma_don + " · " + x.ten_khach + loiPhieu + (lech.length ? "\n⚠ Lệch, bot GIỮ số trên bảng: " + lech.join("; ") : ""));
     }
@@ -361,7 +392,7 @@ async function ghiDon(nguoi, nhap) {
   if (!giu.length) return;
   const xong = [];
   try {
-    for (const d of ds) { const m = await ghiMotDon(d, ma); d.ma_don = m.ma_don; const loiPhieu = await luuPhieu(m.id, d, ma) + (await luuGiao(m.id, d, ma, d.so_cat_thuc_te || soLuong(d))).map((g) => "\n" + g).join("") + await truKhoKem(m, d, ma);
+    for (const d of ds) { const m = await ghiMotDon(d, ma); d.ma_don = m.ma_don; const loiPhieu = await luuPhieu(m.id, d, ma) + (await luuGiao(m.id, d, ma, d.so_cat_thuc_te || soLuong(d))).map((g) => "\n" + g).join("") + await truKhoKem(m, d, ma) + await soanKem(m.id, ma, true);
       if (changTheoPhieu(d) === 7) await patch("don_hang?id=eq." + m.id, { chang: 7 });
       xong.push(m.ma_don + " · " + [d.ma_hang, d.ten_khach].filter(Boolean).join(" · ") + loiPhieu); }
   } catch (err) {
@@ -387,6 +418,7 @@ async function huyDon(nguoi, maDon) {
   if (giao.some((g) => g.so_luong_tra > 0 || g.da_thanh_toan)) return traLoi(chatId, "Đơn " + maDon + " đã có QC hoặc đã trả tiền công nên không huỷ được.");
   const px = await phieuXuat(x.id);
   if (px.length) return traLoi(chatId, "Đơn " + maDon + " đã trừ kho (" + px.map((p) => p.so_phieu).join(", ") + "). Nhắn \"huỷ " + px[0].so_phieu + "\" trước để kho cộng lại, rồi huỷ đơn.");
+  await db("hop_dong?don_id=eq." + x.id + "&trang_thai=eq.nhap", { method: "DELETE" }); // bản nháp vừa soạn theo đơn này
   await db("don_hang?id=eq." + x.id, { method: "DELETE" });
   await traLoi(chatId, "Đã huỷ đơn " + maDon + " · " + [x.san_pham, x.ten_khach].filter(Boolean).join(" · ") + ". Gửi lại phiếu đúng để lên đơn mới.");
 }
@@ -418,7 +450,7 @@ async function xuLy(body) {
     if (m) return await traLoi(chatId, await dangKy(zaloId, tenZalo, m[1].toUpperCase()));
     if (!ma) return await traLoi(chatId, "Chào " + (tenZalo || "bạn") + "! Bạn chưa đăng ký với Bot VANSILK nên bot chưa đọc phiếu được.\nNhắn: đăng ký <mã ghế của bạn>\nVí dụ: đăng ký QC02 · đăng ký CAT01\n(Mã ghế hỏi Sếp.)\nĐăng ký xong nhắn \"đọc lại\", bot sẽ đọc ảnh đã gửi.");
 
-    const [ghe] = await db("nhan_vien?select=vai_tro,chuc_vu,trang_thai&ma_nv=eq." + e(ma));
+    const [ghe] = await db("nhan_vien?select=id,vai_tro,chuc_vu,trang_thai&ma_nv=eq." + e(ma));
     if (!ghe || ghe.trang_thai !== "dang_lam") return await traLoi(chatId, "Mã ghế " + ma + " đang tạm khoá. Báo Sếp mở lại.");
     const chiCat = !duocTaoDon(ghe) && duocGuiSoCat(ghe);
     if (!duocTaoDon(ghe) && !chiCat) return await traLoi(chatId, "Bot đã lưu tin của " + ma + ". Hiện bot mới ghi được ĐƠN HÀNG (Sếp, Quản lý, Sale, Điều phối gửi); phiếu của ghế bạn bot chưa tự ghi sổ.");
@@ -431,6 +463,10 @@ async function xuLy(body) {
     }
     const h = !coAnh && lenh.match(/^huy\s+(?:don\s+)?(dh[0-9-]+)$/);
     if (h) return await huyDon(nguoi, h[1].toUpperCase());
+    const dhd = !coAnh && lenh.match(/^(?:duyet|dong y)\s+(?:hop dong|hd)\s+(dh[0-9-]+)$/);
+    if (dhd) return await traLoi(chatId, await duyetHopDong(dhd[1].toUpperCase(), ghe));
+    const hd = !coAnh && !chiCat && lenh.match(/^(?:lam |soan )?(?:hop dong|hd)\s+(dh[0-9-]+)(?:\s+(gia cong|khach dua vai|mua ban|mua vai))?$/);
+    if (hd) return await traLoi(chatId, await lamHopDong(nguoi, hd[1].toUpperCase(), hd[2] ? (/gia cong|khach/.test(hd[2]) ? "gia_cong" : "mua_ban") : null));
     const hp = !coAnh && lenh.match(/^huy\s+(?:phieu\s+)?(px-[0-9]+-[0-9]+)$/);
     if (hp) return await traLoi(chatId, await huyPhieu(hp[1].toUpperCase(), ma, truoc(24 * 60)));
     const g = !coAnh && lenh.match(/^gop(?:\s+(?:vao\s+)?(?:don\s+)?(dh[0-9-]+))?$/);
