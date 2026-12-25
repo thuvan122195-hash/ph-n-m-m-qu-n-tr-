@@ -133,11 +133,17 @@ async function tomTat(ds, daGhi) {
 
 async function xuLyDoc(nguoi, anhIds, anh, chuGui) {
   const { zaloId, chatId, ma } = nguoi;
-  const nhap = await layNhap(zaloId);
-  const cu = nhap ? JSON.parse(nhap.noi_dung) : null;
+  let nhap = await layNhap(zaloId);
+  let cu = nhap ? JSON.parse(nhap.noi_dung) : null;
   let kq;
   try {
-    kq = await docDon({ anh, chuGui, nhap: cu, homNay: homNay() });
+    // Phiếu đầu vào của đơn khác thì đứng riêng, không trộn với đơn đang chờ dở. Đơn cũ vẫn chờ phía sau.
+    if (cu && anh.length) {
+      const rieng = await docDon({ anh, chuGui, nhap: null, homNay: homNay() });
+      const cungDon = (d) => cu.some((c) => c.phieu_dau_vao && gonMa(c.ma_hang) === gonMa(d.ma_hang) && (c.bo_sung_ma_don || "") === d.bo_sung_ma_don);
+      if (rieng.loai === "don_hang" && rieng.don.length && rieng.don.every((d) => d.phieu_dau_vao && !cungDon(d))) { kq = rieng; nhap = null; cu = null; }
+    }
+    if (!kq) kq = await docDon({ anh, chuGui, nhap: cu, homNay: homNay() });
   } catch (err) {
     if (anhIds.length) await patch("zalo_tin?id=in.(" + anhIds.join(",") + ")", { loai: "image" }); // trả ảnh lại để "đọc lại" được
     throw err;
