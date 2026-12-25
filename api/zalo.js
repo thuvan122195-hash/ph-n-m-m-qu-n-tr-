@@ -101,7 +101,7 @@ function soLuong(d) { return Math.round(d.tong_so_luong || d.chi_tiet.reduce((t,
 
 function gomMau(d) {
   const m = new Map();
-  for (const c of d.chi_tiet) m.set(c.mau, [...(m.get(c.mau) || []), c.so_luong + (c.size || "")]);
+  for (const c of d.chi_tiet) m.set(c.mau, [...(m.get(c.mau) || []), c.so_luong + (/^\d/.test(c.size || "") ? " cái " : "") + (c.size || "")]);
   const kd = new Set(d.chi_tiet.filter((c) => c.khach_dua).map((c) => c.mau));
   return [...m].map(([mau, s]) => (mau || "Chưa rõ màu") + ": " + s.join(" · ") + (kd.has(mau) ? " (vải khách đưa)" : ""));
 }
