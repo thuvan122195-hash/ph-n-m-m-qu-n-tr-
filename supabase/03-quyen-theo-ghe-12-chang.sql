@@ -10,7 +10,8 @@
 --   Sale       : 1 → 5  và  10 → 12
 --   Rập        : 2 → 4      ·  May mẫu: 3
 --   Điều phối  : 1 → 7      ·  QC: 8 → 9      ·  Kho: 9
---   Kế toán    : không kéo đơn, chỉ tick "Tiền đã về đủ" + ghi chú, đánh dấu đã trả vệ tinh
+--   Kế toán    : không kéo đơn; điền / sửa giá gia công, đối soát vệ tinh, tick "Tiền đã về đủ" + ghi chú.
+--                Đánh dấu đã trả vệ tinh: chỉ kế toán có quyền Quản lý (KT01) và Giám đốc
 --   Quản lý, Giám đốc, Quản trị: mọi chặng
 -- Giao vệ tinh: Điều phối (+ toàn quyền). Ghi lần QC: QC (+ toàn quyền).
 -- =====================================================================
@@ -81,9 +82,9 @@ begin
 
   if g = 'ke_toan' then
     if new.chang is distinct from old.chang
-       or (to_jsonb(new) - 'da_thu_du' - 'ghi_chu' - 'sua_luc')
-          is distinct from (to_jsonb(old) - 'da_thu_du' - 'ghi_chu' - 'sua_luc') then
-      raise exception 'Kế toán chỉ tick "Tiền đã về đủ" và ghi chú, không sửa/kéo đơn.';
+       or (to_jsonb(new) - 'da_thu_du' - 'ghi_chu' - 'don_gia_gia_cong' - 'sua_luc')
+          is distinct from (to_jsonb(old) - 'da_thu_du' - 'ghi_chu' - 'don_gia_gia_cong' - 'sua_luc') then
+      raise exception 'Kế toán chỉ sửa giá gia công, tick "Tiền đã về đủ" và ghi chú, không sửa/kéo đơn.';
     end if;
     return new;
   end if;
@@ -115,7 +116,7 @@ create policy "giu don thi sua" on public.don_hang
   using (public.la_nv_dang_lam())
   with check (public.la_nv_dang_lam());
 
--- 4) Giao vệ tinh: Điều phối + toàn quyền. Kế toán chỉ đánh dấu trả tiền.
+-- 4) Giao vệ tinh: Điều phối + toàn quyền. Kế toán sửa giá, đối soát, đánh dấu trả tiền.
 create or replace function public.giao_may_a_quyen() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare g text;
@@ -125,8 +126,8 @@ begin
   g := public.ghe_toi();
   if g in ('toan_quyen', 'dieu_phoi') then return new; end if;
   if g = 'ke_toan' and tg_op = 'UPDATE'
-     and (to_jsonb(new) - 'da_thanh_toan' - 'ngay_thanh_toan' - 'sua_luc' - 'thanh_tien')
-         is not distinct from (to_jsonb(old) - 'da_thanh_toan' - 'ngay_thanh_toan' - 'sua_luc' - 'thanh_tien') then
+     and (to_jsonb(new) - 'da_thanh_toan' - 'ngay_thanh_toan' - 'ky_tra' - 'don_gia' - 'so_tien_ve_tinh' - 'sua_luc' - 'thanh_tien')
+         is not distinct from (to_jsonb(old) - 'da_thanh_toan' - 'ngay_thanh_toan' - 'ky_tra' - 'don_gia' - 'so_tien_ve_tinh' - 'sua_luc' - 'thanh_tien') then
     return new;
   end if;
   raise exception 'Chỉ Điều phối mới giao / sửa dòng giao vệ tinh.';

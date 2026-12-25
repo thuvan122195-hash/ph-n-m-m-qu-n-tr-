@@ -529,7 +529,7 @@
     const keToan = !moi && ghe() === "ke_toan";
     $("formDon").querySelectorAll("input, select, textarea").forEach((el) => {
       if (el.closest("#khuGiaoMay")) return;
-      el.disabled = keToan ? !["fThuDu", "fGhiChu"].includes(el.id) : !sua;
+      el.disabled = keToan ? !["fThuDu", "fGhiChu", "fGiaGC"].includes(el.id) : !sua;
     });
     if (!moi) $("fNhay").disabled = !sua;
     if (moi) [...$("fChang").options].forEach((o) => { o.disabled = !phanViec().includes(+o.value); });
