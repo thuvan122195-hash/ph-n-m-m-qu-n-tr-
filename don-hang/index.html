@@ -659,7 +659,8 @@
       ghi_chu: $("gGhiChu").value.trim() || null
     };
     if (!(row.so_luong_giao > 0)) { $("gLoiMsg").textContent = "Nhập số cái giao."; return; }
-    if (!(row.don_gia >= 0) || $("gGia").value === "") { $("gLoiMsg").textContent = "Nhập đơn giá một cái."; return; }
+    if ($("gGia").value === "") row.don_gia = gmDangSua ? gmDangSua.don_gia : 0; // để trống: hệ thống tự lấy giá theo mã hàng + vệ tinh
+    if (!(row.don_gia >= 0)) { $("gLoiMsg").textContent = "Đơn giá chưa đúng."; return; }
     if (gmDangSua && row.so_luong_giao < gmDangSua.so_dat) { $("gLoiMsg").textContent = "Số giao không được ít hơn số đã QC đạt."; return; }
     $("gLuu").disabled = true;
     try {
@@ -676,7 +677,7 @@
         row.don_id = dangMo.id; const r = await db.taoGiaoMay(row); giaoMay.push(r);
       }
       $("gmForm").classList.add("an"); $("gThem").classList.remove("an");
-      veGiaoMay(); dienLocVT(); ve(); bao("Đã lưu phần giao vệ tinh");
+      veGiaoMay(); dienLocVT(); ve(); bao((giaoMay.find((y) => y.don_id === dangMo.id && y.ve_tinh_id === vtId) || {}).don_gia ? "Đã lưu phần giao vệ tinh" : "Đã lưu. Mã này chưa có giá rõ, kế toán sẽ điền");
     } catch (e) { $("gLoiMsg").textContent = loiDe(e); }
     finally { $("gLuu").disabled = false; }
   }

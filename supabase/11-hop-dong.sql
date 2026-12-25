@@ -1,5 +1,5 @@
 -- 11 · HỢP ĐỒNG THEO KHÁCH (Sếp chốt 25/12/2026): Claude soạn, Sale xem + tải, HCNS sửa, Giám đốc đồng ý.
--- Chạy SAU 03. Khuôn hợp đồng có số tài khoản công ty nên nằm trong bảng, KHÔNG nằm trong code.
+-- Chạy SAU 03, rồi chạy tiếp 12 (12 mở thêm quyền xem cho kế toán). Khuôn hợp đồng có số tài khoản công ty nên nằm trong bảng, KHÔNG nằm trong code.
 create table if not exists public.hop_dong_mau (
   loai text primary key check (loai in ('mua_ban', 'gia_cong')), noi_dung text not null, sua_luc timestamptz not null default now());
 alter table public.hop_dong_mau enable row level security;   -- không có luật nào: chỉ máy chủ đọc được

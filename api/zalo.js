@@ -5,7 +5,8 @@ const { goi, webhookSecret } = require("./_zalo");
 const { db } = require("./_db");
 const { docDon } = require("./_doc-don");
 const { soan, thieu: thieuHD } = require("./_hop-dong");
-const { truKho, huyPhieu, catThat, tongCai, phieuXuat } = require("./_kho");
+const { dinhMucCu, nhuCau, truKho, huyPhieu, catThat, tongCai, phieuXuat } = require("./_kho");
+const { maHang } = require("./_bang-gia");
 
 const e = encodeURIComponent;
 const boDau = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
@@ -65,9 +66,33 @@ async function donTrung(d) {
   return r.filter((x) => { const s = gonMa(x.san_pham), i = s.indexOf(ma); return i >= 0 && !/\d/.test(s[i + ma.length] || ""); });
 }
 
+// Giá gia công theo mã sản phẩm (bảng giá Google Sheet đã nạp). Nhiều mức mà chưa rõ của ai thì trả danh sách, không tự chọn.
+async function traGia(d, vt) {
+  const ma = maHang(d.ma_hang);
+  if (!ma) return { gia: null, muc: [] };
+  try { return (await db("rpc/gia_ma_hang", { method: "POST", body: { p_ma: ma, p_vt: vt || null } })) || { gia: null, muc: [] }; }
+  catch (err) { console.error("TRA GIA LOI", err.message); return { gia: null, muc: [] }; }
+}
+const kMuc = (muc) => muc.map((m) => tien(m.gia) + (m.cho ? " (" + m.cho + ")" : "")).join(" · ");
+
+// Phiếu không ghi thì lấy dữ liệu cũ của mã: giá gia công + định mức. Phiếu có ghi thì theo phiếu.
+async function dienTheoMa(d, x) {
+  if (d.la_so_cat) return d;
+  const r = { ...d };
+  if (!r.gia_cong && !(x && x.don_gia_gia_cong)) {
+    const g = await traGia({ ma_hang: r.ma_hang || (x && x.san_pham) });
+    if (g.gia) { r.gia_cong = g.gia; r.gia_cong_tu = g.nguon; } else r.gia_muc = g.muc;
+  }
+  if (!x && !r.bo_sung_ma_don && !(Array.isArray(r.dinh_muc) ? r.dinh_muc.length : r.dinh_muc)) {
+    const c = await dinhMucCu(r.ma_hang, r.chi_tiet).catch((err) => { console.error("DINH MUC CU LOI", err.message); return null; });
+    if (c) { r.dinh_muc = c.dinh_muc; r.dinh_muc_tu = c.tu; }
+  }
+  return r;
+}
+
 function dongDinhMuc(d) {
   if (!Array.isArray(d.dinh_muc)) return d.dinh_muc ? ["Định mức: " + d.dinh_muc] : []; // đơn nháp kiểu cũ
-  return d.dinh_muc.length ? ["Định mức 1 cái:", ...d.dinh_muc.map((x) => "- " + [x.ten || { vai: "Vải", ren: "Ren", phu_lieu: "Phụ liệu" }[x.loai], x.ma, x.mau].filter(Boolean).join(" ") + ": " + (x.so_luong ? String(x.so_luong).replace(".", ",") + " " + x.don_vi : "chưa rõ lượng"))] : [];
+  return d.dinh_muc.length ? ["Định mức 1 cái" + (d.dinh_muc_tu ? " (theo " + d.dinh_muc_tu + ")" : "") + ":", ...d.dinh_muc.map((x) => "- " + [x.ten || { vai: "Vải", ren: "Ren", phu_lieu: "Phụ liệu" }[x.loai], x.ma, x.mau].filter(Boolean).join(" ") + ": " + (x.so_luong ? String(x.so_luong).replace(".", ",") + " " + x.don_vi : "chưa rõ lượng"))] : [];
 }
 
 function soLuong(d) { return Math.round(d.tong_so_luong || d.chi_tiet.reduce((t, c) => t + c.so_luong, 0)) || null; }
@@ -106,7 +131,7 @@ async function lenLuonDuoc(ds) {
 async function tomTat(ds, daGhi) {
   const khoi = [];
   for (let i = 0; i < ds.length; i++) {
-    const d = ds[i], thieu = thieuGi(d), cong = lechTong(d);
+    const d = daGhi ? ds[i] : await dienTheoMa(ds[i]), thieu = thieuGi(d), cong = lechTong(d);
     const trung = daGhi || d.bo_sung_ma_don ? [] : await donTrung(d);
     khoi.push([
       (ds.length > 1 ? "ĐƠN " + (i + 1) + ": " : "ĐƠN: ") + [d.ma_hang, d.ten_sp].filter(Boolean).join(" · "),
@@ -121,7 +146,8 @@ async function tomTat(ds, daGhi) {
       d.gia_ban && "Giá bán: " + tien(d.gia_ban) + ({ chua_gom: " (chưa VAT)", da_gom: " (đã gồm VAT)" }[d.vat] || ""),
       (d.coc_phan_tram || d.coc_tien) && "Khách cọc: " + [d.coc_phan_tram && d.coc_phan_tram + "%", d.coc_tien && tien(d.coc_tien)].filter(Boolean).join(" · "),
       d.gia_san_xuat && "Giá sản xuất: " + tien(d.gia_san_xuat),
-      d.gia_cong && "Công may: " + tien(d.gia_cong) + "/cái",
+      d.gia_cong && "Công may: " + tien(d.gia_cong) + "/cái" + (d.gia_cong_tu ? " (theo " + d.gia_cong_tu + ")" : ""),
+      !d.gia_cong && (d.gia_muc || []).length && "Công may: mã này có nhiều mức, kế toán chọn ở trang Tiền gia công: " + kMuc(d.gia_muc),
       d.ve_tinh && !(d.giao || []).length && "Vệ tinh: " + d.ve_tinh,
       ...(d.giao || []).map((g) => "Giao may: " + g.ve_tinh + " · " + g.so_luong + " cái" + (g.gia_cong ? " · công " + tien(g.gia_cong) : "") + (laNgay(g.ngay_giao) ? " · giao " + ngayVN(g.ngay_giao) : "") + (laNgay(g.ngay_tra) ? " · hẹn trả " + ngayVN(g.ngay_tra) : "")),
       ...dongDinhMuc(d),
@@ -295,16 +321,17 @@ async function luuGiao(donId, d, ma, gioiHan) {
   for (const g of ds) {
     const m = gon(g.ve_tinh).match(/\bxm ?(\d+)\b/), ten = gon(g.ve_tinh).replace(/\bxm ?\d+\b/, "").trim();
     const khop = m ? vt.filter((v) => gon(v.ma) === "xm" + m[1]) : ten ? vt.filter((v) => (" " + gon(v.ten) + " " + gon(v.ghi_chu) + " ").includes(" " + ten + " ")) : [];
-    const nhan = "Giao " + (g.ve_tinh || "vệ tinh ?") + ": ", sl = Math.round(g.so_luong), gia = Math.round(g.gia_cong || d.gia_cong || 0);
+    const nhan = "Giao " + (g.ve_tinh || "vệ tinh ?") + ": ", sl = Math.round(g.so_luong), tuPhieu = g.gia_cong || (!d.gia_cong_tu && d.gia_cong) || 0;
     if (khop.length !== 1) { bao.push("⚠ " + nhan + (khop.length ? "có nhiều vệ tinh trùng tên, ghi rõ mã XM" : "không có trong danh sách vệ tinh") + ", chưa ghi sổ giao."); continue; }
-    const thieu = [!(sl > 0) && "số cái", !gia && "tiền công", !laNgay(g.ngay_giao) && "ngày giao đi"].filter(Boolean);
+    const thieu = [!(sl > 0) && "số cái", !laNgay(g.ngay_giao) && "ngày giao đi"].filter(Boolean);
     if (thieu.length) { bao.push("⚠ " + nhan + "thiếu " + thieu.join(", ") + ", chưa ghi sổ giao."); continue; }
     if (daCo.some((x) => x.ve_tinh_id === khop[0].id && x.so_luong_giao === sl)) { bao.push(nhan + "đã có trong sổ từ trước, không ghi thêm."); continue; }
     if (gioiHan && tong + sl > gioiHan) { bao.push("⚠ " + nhan + "tổng giao " + (tong + sl) + " cái nhiều hơn " + gioiHan + " cái của đơn, chưa ghi sổ giao."); continue; }
+    const tra = tuPhieu ? null : await traGia(d, khop[0].ma), gia = Math.round(tuPhieu || tra.gia || d.gia_cong || 0);
     try {
       await db("giao_may", { method: "POST", body: { don_id: donId, ve_tinh_id: khop[0].id, so_luong_giao: sl, don_gia: gia, ngay_giao: g.ngay_giao, han_tra: laNgay(g.ngay_tra) ? g.ngay_tra : null, ghi_chu: "Bot Zalo · " + ma } });
       tong += sl; d.da_giao = true;
-      bao.push("Đã ghi giao " + khop[0].ma + " " + khop[0].ten + " " + sl + " cái × " + tien(gia) + ".");
+      bao.push("Đã ghi giao " + khop[0].ma + " " + khop[0].ten + " " + sl + " cái" + (gia ? " × " + tien(gia) + "." : ", chưa có giá công" + (tra.muc.length ? " (bảng giá có: " + kMuc(tra.muc) + ")" : "") + ", kế toán điền ở trang Tiền gia công."));
     } catch (err) { console.error("LUU GIAO LOI", err.message); bao.push("⚠ " + nhan + "lỗi khi ghi sổ giao, báo người quản lý."); }
   }
   return bao;
@@ -337,7 +364,8 @@ async function gopDon(nguoi, nhap, maChon) {
   if (!giu.length) return;
   const xong = [];
   try {
-    for (const [d, x] of cap) {
+    for (const [goc, x] of cap) {
+      const d = await dienTheoMa(goc, x);
       const them = {}, sl = soLuong(d), lech = [];
       if (!x.so_luong && sl) them.so_luong = sl;
       if (!x.han_giao && laNgay(d.ngay_giao)) them.han_giao = d.ngay_giao;
@@ -353,7 +381,7 @@ async function gopDon(nguoi, nhap, maChon) {
       if (chang > x.chang) them.chang = chang;
       if (Object.keys(them).length) await patch("don_hang?id=eq." + x.id, them);
       const loiPhieu = await luuPhieu(x.id, d, ma) + giao.map((g) => "\n" + g).join("") + await truKhoKem(x, d, ma) + await soanKem(x.id, ma, false);
-      d.ma_don = x.ma_don;
+      goc.ma_don = x.ma_don;
       xong.push(x.ma_don + " · " + x.ten_khach + loiPhieu + (lech.length ? "\n⚠ Lệch, bot GIỮ số trên bảng: " + lech.join("; ") : ""));
     }
   } catch (err) {
@@ -392,7 +420,7 @@ async function ghiDon(nguoi, nhap) {
   if (!giu.length) return;
   const xong = [];
   try {
-    for (const d of ds) { const m = await ghiMotDon(d, ma); d.ma_don = m.ma_don; const loiPhieu = await luuPhieu(m.id, d, ma) + (await luuGiao(m.id, d, ma, d.so_cat_thuc_te || soLuong(d))).map((g) => "\n" + g).join("") + await truKhoKem(m, d, ma) + await soanKem(m.id, ma, true);
+    for (let i = 0; i < ds.length; i++) { const d = ds[i] = await dienTheoMa(ds[i]), m = await ghiMotDon(d, ma); d.ma_don = m.ma_don; const loiPhieu = await luuPhieu(m.id, d, ma) + (await luuGiao(m.id, d, ma, d.so_cat_thuc_te || soLuong(d))).map((g) => "\n" + g).join("") + await truKhoKem(m, d, ma) + (catThat(d).length ? "" : "\n" + await nhuCau(d).catch((err) => { console.error("NHU CAU LOI", err.message); return "⚠ Chưa tính được vật tư cần cho đơn này."; })) + await soanKem(m.id, ma, true);
       if (changTheoPhieu(d) === 7) await patch("don_hang?id=eq." + m.id, { chang: 7 });
       xong.push(m.ma_don + " · " + [d.ma_hang, d.ten_khach].filter(Boolean).join(" · ") + loiPhieu); }
   } catch (err) {

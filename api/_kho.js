@@ -1,6 +1,7 @@
 // Trừ kho theo SỔ CẮT (Sếp chốt 25/12/2026): số cái CẮT THẬT × ĐỊNH MỨC 1 cái. Đặt 100 cắt được 95 thì trừ cho 95.
 // Mét vải trải thật trong sổ (mét 1 lớp × số lớp) chỉ để báo lệch so với định mức, không dùng để trừ.
 const { db } = require("./_db");
+const { maHang } = require("./_bang-gia");
 
 const e = encodeURIComponent;
 const boDau = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
@@ -40,11 +41,12 @@ async function ghiSoCat(x, tong) {
 // Định mức × số cái cắt → [{loai, ma, mau, ten, don_vi, moi_cai, so_cai}]. Chỗ không chắc thì báo, không đoán.
 const laDayKeo = (i) => i.loai === "phu_lieu" && /DAYKEO|KHOAKEO|ZIP/.test(gon(i.ten) + gon(i.ma));
 
+const laChinh = (i) => i.loai === "vai" && (typeof i.vai_chinh === "boolean" ? i.vai_chinh : !/LOT/.test(gon(i.ten)));
+
 function tinhDong(dinhMuc, chiTiet, cat, bangKeo = []) {
   const theoMau = new Map();
   for (const c of cat) { const k = maMau(c.mau), m = theoMau.get(k) || { ma: k, ten: c.mau, so_cai: 0 }; m.so_cai += c.so_cai; theoMau.set(k, m); }
   const tong = tongCai(cat), dong = [], bao = [], phu = new Set();
-  const laChinh = (i) => i.loai === "vai" && (typeof i.vai_chinh === "boolean" ? i.vai_chinh : !/LOT/.test(gon(i.ten)));
   const coChinh = dinhMuc.some(laChinh);
   for (const i of [...dinhMuc].sort((a, b) => laChinh(b) - laChinh(a))) {
     const nhan = i.ten || i.ma || "vật tư";
@@ -84,6 +86,56 @@ function tinhDong(dinhMuc, chiTiet, cat, bangKeo = []) {
   if (coChinh) for (const m of theoMau.values()) if (!phu.has(m.ma)) bao.push("⚠ Màu " + m.ten + ": chưa có định mức vải, chưa trừ vải cho " + m.so_cai + " cái.");
   if (!coChinh) bao.push("⚠ Đơn chưa có định mức vải chính, mới trừ được phần khác.");
   return { dong, bao };
+}
+
+// Mã đã có định mức thì dùng lại: bảng định mức theo mã trước, không có thì đơn gần nhất cùng mã.
+// Màu của đơn cũ không mang sang; thứ đi theo màu áo (ren cùng màu…) đổi sang màu khách đặt lần này.
+async function dinhMucCu(sanPham, chiTiet, boDon) {
+  const ma = maHang(sanPham);
+  if (!ma) return null;
+  let dong, tu, ctCu = [];
+  const [b] = await db("dinh_muc_ma?select=dong&ma_hang=eq." + ma);
+  if (b && b.dong.length) { dong = b.dong; tu = "bảng định mức"; }
+  else {
+    const don = (await db("don_hang?select=id,ma_don,san_pham&san_pham=ilike." + e("*" + ma.replace(/(\d+)$/, "*$1") + "*") + "&order=tao_luc.desc&limit=60")).filter((x) => x.id !== boDon && maHang(x.san_pham) === ma);
+    if (!don.length) return null;
+    const p = await db("don_phieu?select=don_id,dinh_muc,chi_tiet&don_id=in.(" + don.map((x) => x.id).join(",") + ")");
+    for (const x of don) { const q = p.find((y) => y.don_id === x.id && Array.isArray(y.dinh_muc) && y.dinh_muc.some((i) => i.so_luong > 0)); if (q) { dong = q.dinh_muc; ctCu = q.chi_tiet || []; tu = "đơn cũ " + x.ma_don; break; } }
+    if (!dong) return null;
+  }
+  const mauMoi = [...new Set((chiTiet || []).map((c) => maMau(c.ma_mau || c.mau)).filter(Boolean))], mauCu = new Set(ctCu.map((c) => maMau(c.ma_mau || c.mau)));
+  const vaiMoi = (chiTiet || []).some((c) => c.ma_vai), ra = new Map(), them = (i) => ra.set(JSON.stringify([i.loai, i.ma, i.ten, i.mau, i.so_luong, i.don_vi]), i);
+  for (const i of dong) {
+    const chinh = laChinh(i), ds = dsMaMau(i.mau);
+    if (chinh && vaiMoi) them({ ...i, ma: "", mau: "" }); // khách ghi mã vải lần này thì theo mã vải đó
+    else if (chinh || laDayKeo(i)) them({ ...i, mau: "" });
+    else if (ds.length && mauMoi.length && ds.some((m) => mauCu.has(m))) for (const m of mauMoi) them({ ...i, mau: m });
+    else them(i);
+  }
+  const kq = [...ra.values()], nhieu = kq.filter((i) => laChinh(i) && kq.some((y) => y !== i && laChinh(y) && gon(y.ten) === gon(i.ten) && gon(y.ma) === gon(i.ma)));
+  if (nhieu.length) return null; // đơn cũ mỗi màu một mức vải: không đoán màu mới theo mức nào
+  return { dinh_muc: kq, tu };
+}
+
+// Đơn mới: định mức × số cái từng màu khách đặt, so với tồn kho. Chỉ báo, chưa trừ (trừ khi có sổ cắt).
+async function nhuCau(d) {
+  const ma = d.ma_hang || d.ten_sp || "này";
+  if (!(Array.isArray(d.dinh_muc) && d.dinh_muc.length)) return "⚠ Mã " + ma + " chưa có định mức ở đơn cũ hay bảng định mức nên chưa tính được vải cần mua.";
+  const cat = [...(d.chi_tiet || []).reduce((m, c) => m.set(maMau(c.ma_mau || c.mau), { mau: c.ma_mau || c.mau, so_cai: ((m.get(maMau(c.ma_mau || c.mau)) || {}).so_cai || 0) + c.so_luong }), new Map()).values()].filter((c) => c.so_cai > 0);
+  if (!cat.length) return "⚠ Phiếu chưa có số lượng theo màu nên chưa tính được vải cần.";
+  const bangKeo = d.dinh_muc.some(laDayKeo) ? await db("mau_day_keo?select=ma_vai,ma_mau,ma_day_keo,ma_mau_day_keo") : [];
+  const { dong, bao } = tinhDong(d.dinh_muc, d.chi_tiet, cat, bangKeo), ton = await db("ton_kho?select=id,loai,ma_vai,ma_mau,ten,don_vi,ton");
+  const gom = new Map();
+  for (const l of dong) { const k = [gon(l.ma || l.ten), gon(l.mau), l.don_vi].join("|"), g = gom.get(k) || { ...l, luong: 0 }; g.luong += l.moi_cai * l.so_cai; gom.set(k, g); }
+  const ra = [...gom.values()].map((l) => {
+    const dau = "- " + [l.ma || l.ten, l.mau].filter(Boolean).join(" ") + ": cần " + so(l.luong) + " " + l.don_vi;
+    if (l.loai === "vai" && d.loai_don === "khach_dua_vai") return dau + " (khách đưa vải)";
+    const v = ton.filter((t) => (l.ma ? gon(t.ma_vai) === gon(l.ma) : gon(t.ten) === gon(l.ten) || gon(t.ma_vai) === gon(l.ten)) && gon(t.ma_mau) === gon(l.mau));
+    if (v.length !== 1 || donVi(v[0].don_vi) !== l.don_vi) return dau + ", kho chưa có mã này";
+    const co = +v[0].ton, thieu = l.luong - co;
+    return dau + ", kho còn " + so(co) + (thieu > 0.005 ? " → ⚠ THIẾU " + so(thieu) + " " + l.don_vi : " → đủ");
+  });
+  return ["VẬT TƯ CẦN CHO ĐƠN (định mức × số khách đặt):", ...ra, ...bao.map((x) => x.replace(", chưa trừ", ", chưa tính").replace("mới trừ được phần khác", "mới tính được phần khác"))].join("\n");
 }
 
 // Tìm vật tư trong kho. Mã lạ thì tạo mới (tồn sẽ âm để thấy là chưa nhập kho).
@@ -140,6 +192,12 @@ async function truKho(x, d, ma, ngay, ep) {
   if (lap.length) dauBao.push("(Bỏ qua dòng đã trừ trước: " + lap.map((c) => c.mau + " " + c.so_cai).join(", ") + ")");
   const soCat = Math.max(tongMoi, daCat.length ? 0 : p.so_cat || 0);
 
+  let dmTu = "";
+  if (!(Array.isArray(p.dinh_muc) && p.dinh_muc.length)) {
+    const ct = (p.chi_tiet || []).length ? p.chi_tiet : cat.map((c) => ({ mau: c.mau }));
+    const c = await dinhMucCu(x.san_pham || d.ma_hang, ct, x.id);
+    if (c) { p.dinh_muc = c.dinh_muc; dmTu = c.tu; }
+  }
   if (!(Array.isArray(p.dinh_muc) && p.dinh_muc.length)) {
     await luuThongTin(x.id, { ...tt, da_cat: daCat, cat_cho: cat }, { so_cat: soCat });
     const n = await ghiSoCat(x, soCat);
@@ -162,7 +220,7 @@ async function truKho(x, d, ma, ngay, ep) {
   if (ghi.length) phieu = await taoPhieu({ loai: "xuat", ngay, don_id: x.id, ma_hang: d.ma_hang || null, ghi_chu: "Bot Zalo · " + ma + " · Sổ cắt: " + cat.map((c) => c.mau + " " + c.so_cai).join("; ") },
     ghi.map((g) => ({ vat_tu_id: g.v.id, so_luong: g.luong, so_sp: g.so_cai })));
   try {
-    await luuThongTin(x.id, { ...tt, da_cat: [...daCat, ...cat.map((c) => ({ ...c, phieu: phieu ? phieu.id : null }))], cat_cho: [] }, { so_cat: soCat });
+    await luuThongTin(x.id, { ...tt, da_cat: [...daCat, ...cat.map((c) => ({ ...c, phieu: phieu ? phieu.id : null }))], cat_cho: [] }, { so_cat: soCat, ...(dmTu && { dinh_muc: p.dinh_muc }) });
   } catch (err) { if (phieu) await db("phieu_kho?id=eq." + phieu.id, { method: "DELETE" }); throw err; } // không nhớ được đã trừ thì gỡ phiếu, tránh trừ hai lần
   // Từ đây đã trừ xong: lỗi phụ chỉ báo, không ném ra kẻo người gửi làm lại.
   const cuoi = [];
@@ -176,7 +234,7 @@ async function truKho(x, d, ma, ngay, ep) {
     const chuanMet = dmVai[0].so_luong * tongCai(cat), lech = trai - chuanMet;
     cuoi.push("Sổ cắt trải " + so(trai) + " m, định mức " + so(chuanMet) + " m" + (Math.abs(lech) < 0.05 ? ", khớp." : ": " + (lech > 0 ? "dùng HƠN " : "dùng ÍT hơn ") + so(Math.abs(lech)) + " m."));
   }
-  return { text: [phieu ? "ĐÃ TRỪ KHO · phiếu " + phieu.so_phieu : "ĐÃ GHI SỔ CẮT, không có gì trừ kho", ...dauBao, ghi.length && "Trừ kho (định mức × số cái cắt):", ...ghi.map((g) => "- " + g.nhan + ": " + g.tinh + con(g)), ...bao, ...cuoi,
+  return { text: [phieu ? "ĐÃ TRỪ KHO · phiếu " + phieu.so_phieu : "ĐÃ GHI SỔ CẮT, không có gì trừ kho", ...dauBao, ghi.length && "Trừ kho (định mức" + (dmTu ? " theo " + dmTu : "") + " × số cái cắt):", ...ghi.map((g) => "- " + g.nhan + ": " + g.tinh + con(g)), ...bao, ...cuoi,
     phieu && "Sai thì nhắn: huỷ " + phieu.so_phieu].filter(Boolean).join("\n") };
 }
 
@@ -194,4 +252,4 @@ async function huyPhieu(soPhieu, ma, moc) {
   return "Đã huỷ phiếu " + soPhieu + ", kho cộng lại như trước. Gửi lại ảnh sổ cắt đúng để bot trừ lại.";
 }
 
-module.exports = { truKho, huyPhieu, catThat, tongCai, phieuXuat };
+module.exports = { dinhMucCu, nhuCau, truKho, huyPhieu, catThat, tongCai, phieuXuat };

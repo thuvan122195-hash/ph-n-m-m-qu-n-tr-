@@ -231,7 +231,7 @@
     $("toi").textContent = t.ho_ten;
     try {
       quyen = await db.quyen();
-      if (quyen === "khong") { $("dan").textContent = "Ghế của bạn không xem hợp đồng. Trang này dành cho Sale, HCNS và Giám đốc."; document.querySelector(".loc").classList.add("an"); return; }
+      if (quyen === "khong") { $("dan").textContent = "Ghế của bạn không xem hợp đồng. Trang này dành cho Sale, Kế toán, HCNS và Giám đốc."; document.querySelector(".loc").classList.add("an"); return; }
       $("dan").textContent = quyen === "xem" ? "Xem và tải hợp đồng của từng khách. Bản nháp chưa gửi khách, chờ Giám đốc đồng ý." : "Claude soạn, HCNS sửa chỗ sai, Giám đốc đồng ý rồi mới gửi khách ký. Mỗi lần sửa đều giữ lại bản trước.";
       [ds, nv] = await Promise.all([db.ds(), db.nv()]); ve();
       if (quyen !== "xem") { const co = new Set(ds.map((h) => h.don_id)), d = (await db.don()).filter((x) => CHAY_THU || !co.has(x.id)); $("khuSoan").classList.remove("an");

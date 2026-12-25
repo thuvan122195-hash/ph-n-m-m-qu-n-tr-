@@ -90,8 +90,14 @@
 
     <section id="khuGia" class="an">
       <h2>Đơn chưa có giá gia công <span class="ghichu" id="soThieuGia"></span></h2>
-      <p class="ghichu">Điền một lần ở đây, các mã đã giao vệ tinh của đơn đó tự nhận giá.</p>
+      <p class="ghichu">Mã có một mức giá trong Google Sheet thì hệ thống đã tự điền. Còn lại ở đây là mã có nhiều mức (bấm chọn) hoặc chưa có trong Sheet (gõ giá). Chọn một lần, mã đã giao của đơn tự nhận giá, đơn sau cùng mã cũng lấy theo.</p>
       <div class="the cuon"><table class="bangct" style="min-width:560px"><thead><tr><th>Đơn</th><th>Mã hàng</th><th>Số lượng</th><th>Giá gia công 1 cái</th></tr></thead><tbody id="dsThieuGia"></tbody></table></div>
+    </section>
+
+    <section id="khuSheet" class="an">
+      <h2>Nối thẳng Google Sheet bảng giá</h2>
+      <p class="ghichu">Làm một lần, từ đó Sheet sửa gì thì trong vòng 1 tiếng hệ thống tự cập nhật. Mở Sheet → Tiện ích mở rộng → Apps Script → dán đoạn mã → chọn hàm "batTuDong" → bấm Chạy → cho phép. Không gửi đoạn mã này cho người khác.</p>
+      <button class="nut phu" type="button" id="nutSheet">Chép đoạn mã</button>
     </section>
 
     <section>
@@ -136,6 +142,8 @@
       async suaGiaoMay(id, p) { return tra(await sb.from("giao_may").update(p).eq("id", id).select().single()); },
       async dsDon() { return tra(await sb.from("don_hang").select("id, ma_don, ten_khach, san_pham, so_luong, chang, hoan_tat, don_gia_gia_cong").order("ma_don")) || []; },
       async suaDon(id, p) { return tra(await sb.from("don_hang").update(p).eq("id", id).select("id, ma_don, ten_khach, san_pham, so_luong, chang, hoan_tat, don_gia_gia_cong").single()); },
+      async bangGia() { const { data, error } = await sb.from("bang_gia_cong").select("ma_hang, ten, gia, goi"); return error ? [] : data; },
+      async maSheet() { const { data } = await sb.auth.getSession(); const r = await fetch("/api/bang-gia", { headers: { Authorization: "Bearer " + data.session.access_token } }), k = await r.json(); if (!k.ma) throw new Error(k.loi || "Chưa lấy được"); return k.ma; },
       async dsQC() { return tra(await sb.from("qc_lan").select("giao_may_id, ngay, so_dat").gt("so_dat", 0)) || []; }
     };
   }
@@ -153,7 +161,7 @@
     ];
     const qc = [["g1", homNay], ["g2", homNay], ["g3", thangTruoc], ["g4", thangTruoc], ["g5", homNay]].map(([giao_may_id, ngay]) => ({ giao_may_id, ngay, so_dat: 1 }));
     const don = [{ id: "d5", ma_don: "DH-005", ten_khach: "Shop mẫu E", san_pham: "Đầm suông", so_luong: 150, chang: 8, don_gia_gia_cong: 28000 }, { id: "d6", ma_don: "DH-006", ten_khach: "Shop mẫu F", san_pham: "Đầm lụa xoè", so_luong: 140, chang: 8, don_gia_gia_cong: 32000 },
-      { id: "d7", ma_don: "DH-007", ten_khach: "Shop mẫu G", san_pham: "Áo cổ nơ", so_luong: 90, chang: 7, don_gia_gia_cong: null }];
+      { id: "d7", ma_don: "DH-007", ten_khach: "Shop mẫu G", san_pham: "AO7-Áo cổ nơ", so_luong: 90, chang: 7, don_gia_gia_cong: null }];
     const GHE = { kt1: ["Kế toán", "quan_ly"], kt2: ["Kế toán", "nhan_vien"], qc: ["QC", "nhan_vien"] }[new URLSearchParams(location.search).get("ghe")] || ["Giám đốc", "admin"];
     const doi = (o) => JSON.parse(JSON.stringify(o));
     return {
@@ -166,12 +174,14 @@
       async suaGiaoMay(id, p) { const x = gm.find((g) => g.id === id); Object.assign(x, p); x.thanh_tien = x.so_dat * x.don_gia; x.ngay_thanh_toan = x.da_thanh_toan ? (x.ngay_thanh_toan || homNay) : null; if (!x.da_thanh_toan) x.ky_tra = null; return doi(x); },
       async dsDon() { return doi(don); },
       async suaDon(id, p) { const x = don.find((d) => d.id === id); Object.assign(x, p); return doi(x); },
+      async bangGia() { return [{ ma_hang: "AO7", ten: "Áo cổ nơ", gia: 20000, goi: "" }, { ma_hang: "AO7", ten: "Áo cổ nơ", gia: 22000, goi: "Vệ tinh mẫu A" }]; },
+      async maSheet() { return "// bản thử"; },
       async dsQC() { return doi(qc); }
     };
   }
   const db = CHAY_THU ? dbThu() : dbThat();
 
-  let toi = null, veTinh = [], giaoMay = [], don = [], qcCuoi = {}, mo = new Set();
+  let bangGia = [], toi = null, veTinh = [], giaoMay = [], don = [], qcCuoi = {}, mo = new Set();
   const laQuanLy = () => toi && (toi.vai_tro === "admin" || toi.vai_tro === "quan_ly");
   const laKeToan = () => toi && (toi.chuc_vu || "").normalize("NFC").toLowerCase().includes("kế toán");
   const duocGia = () => laQuanLy() || laKeToan();   // điền giá, đối soát
@@ -273,12 +283,21 @@
     suaDong(i.dataset.gia, { don_gia: n }, "Đã lưu giá " + tien(n));
   }
 
+  // Các mức giá của mã này trong Google Sheet: bấm là điền. Một mức thì hệ thống đã tự điền từ trước.
+  const maHang = (s) => { const m = String(s || "").match(/^\s*([A-Za-z]{2,6})[\s-]*(\d+)/); return m ? (m[1] + m[2]).toUpperCase() : ""; };
+  function mucGia(d) {
+    const ma = maHang(d.san_pham), m = new Map();
+    bangGia.filter((b) => ma && b.ma_hang === ma).forEach((b) => m.set(b.gia, (m.get(b.gia) || new Set()).add(b.goi || b.ten || "giá chung")));
+    return [...m].sort((a, b) => a[0] - b[0]).map(([gia, ten]) => ({ gia, ten: [...ten].join(", ") }));
+  }
+
   // Đơn đang chạy (từ Lên đơn SX tới QC) mà chưa có giá: điền ở đây, mã đã giao chưa có giá tự nhận luôn, lần giao sau cũng tự lấy giá này.
   function veThieuGia() {
     const ds = duocGia() ? don.filter((d) => !d.hoan_tat && d.chang >= 5 && d.chang <= 8 && !d.don_gia_gia_cong) : [];
     $("khuGia").classList.toggle("an", !ds.length);
     $("soThieuGia").textContent = "· " + ds.length + " đơn";
-    $("dsThieuGia").innerHTML = ds.map((d) => `<tr><td>${esc(d.ma_don)}<span class="nho">${esc(d.ten_khach)}</span></td><td>${esc(d.san_pham || "")}</td><td class="so">${d.so_luong || ""}</td><td class="so"><input type="text" inputmode="numeric" data-giadon="${d.id}" placeholder="Điền giá" aria-label="Giá gia công"></td></tr>`).join("");
+    $("dsThieuGia").innerHTML = ds.map((d) => `<tr><td>${esc(d.ma_don)}<span class="nho">${esc(d.ten_khach)}</span></td><td>${esc(d.san_pham || "")}</td><td class="so">${d.so_luong || ""}</td><td><input type="text" inputmode="numeric" data-giadon="${d.id}" placeholder="Điền giá" aria-label="Giá gia công"><span class="nho">${mucGia(d).map((m) => `<button class="nutnho" type="button" style="margin:4px 4px 0 0" data-chon="${m.gia}">${tien(m.gia)}</button>${esc(m.ten)}<br>`).join("") || "Mã này chưa có giá trong Google Sheet"}</span></td></tr>`).join("");
+    $("dsThieuGia").querySelectorAll("[data-chon]").forEach((b) => b.addEventListener("click", () => { const i = b.closest("td").querySelector("input"); i.value = b.dataset.chon; i.dispatchEvent(new Event("change")); }));
     $("dsThieuGia").querySelectorAll("[data-giadon]").forEach((i) => i.addEventListener("change", async () => {
       const n = docGia(i.value); if (!n) return;
       try { const r = await db.suaDon(i.dataset.giadon, { don_gia_gia_cong: n }); don = don.map((d) => (d.id === r.id ? r : d));
@@ -314,6 +333,7 @@
       veTinh.push(v); $("vMa").value = $("vTen").value = $("vSdt").value = $("vDiaChi").value = ""; veDsVT(); dienLocVT(); bao("Đã thêm " + v.ten);
     } catch (e) { $("loiChung").textContent = e.message; }
   });
+  $("nutSheet").addEventListener("click", async () => { try { await navigator.clipboard.writeText(await db.maSheet()); bao("Đã chép, sang Google Sheet dán vào"); } catch (e) { $("loiChung").textContent = e.message; bao("Chưa chép được"); } });
   $("lThang").addEventListener("change", ve);
   $("lVT").addEventListener("change", () => { if ($("lVT").value) mo.add($("lVT").value); ve(); });
   function dienLocVT() {
@@ -331,7 +351,8 @@
     try { toi = await db.toi(p.user.id); } catch (e) { toi = null; }
     if (!toi || toi.trang_thai !== "dang_lam") { location.href = "/"; return; }
     $("toi").textContent = toi.ho_ten;
-    try { let qc; [veTinh, giaoMay, don, qc] = await Promise.all([db.dsVeTinh(), db.dsGiaoMay(), db.dsDon(), db.dsQC()]); qc.forEach((q) => { if (!qcCuoi[q.giao_may_id] || q.ngay > qcCuoi[q.giao_may_id]) qcCuoi[q.giao_may_id] = q.ngay; }); }
+    $("khuSheet").classList.toggle("an", toi.vai_tro !== "admin");
+    try { let qc; [veTinh, giaoMay, don, qc, bangGia] = await Promise.all([db.dsVeTinh(), db.dsGiaoMay(), db.dsDon(), db.dsQC(), db.bangGia()]); qc.forEach((q) => { if (!qcCuoi[q.giao_may_id] || q.ngay > qcCuoi[q.giao_may_id]) qcCuoi[q.giao_may_id] = q.ngay; }); }
     catch (e) { $("loiChung").textContent = /does not exist|schema cache/i.test(e.message) ? "Hệ thống chưa có bảng vệ tinh. Cần chạy file 02-ve-tinh-gia-cong.sql trên Supabase một lần." : e.message; }
     dienThang(); dienLocVT(); ve();
   })();
