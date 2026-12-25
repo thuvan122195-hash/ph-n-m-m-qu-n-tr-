@@ -108,6 +108,7 @@
     </div>
     <div class="hang">
       <button class="nut" id="nutTao" type="button">+ Đơn mới</button>
+      <a class="nut phu an" id="linkCongNo" href="/cong-no/" style="text-decoration:none;align-items:center">Doanh thu, công nợ</a>
       <a class="nut phu" id="linkGiaCong" href="/gia-cong/" style="text-decoration:none;display:inline-flex;align-items:center">Tiền gia công</a>
       <button class="nut phu" id="nutTai" type="button">Tải lại</button>
       <button class="nut phu" id="nutThoat" type="button">Đăng xuất</button>
@@ -173,6 +174,7 @@
             <label>Hạn trả<input id="gHan" type="date"></label>
           </div>
           <label>Ghi chú<input id="gGhiChu" placeholder="VD: may cổ trước, lược eo"></label>
+          <div id="gGoiY" class="ghichu"></div>
           <p class="loi" id="gLoiMsg"></p>
           <div class="cuoi">
             <button class="nut phu" type="button" id="gHuy">Huỷ</button>
@@ -188,6 +190,7 @@
             <label>Hư do vệ tinh may hỏng<input id="qHuMay" type="number" min="0" inputmode="numeric" value="0"></label>
             <label>Hư do lỗi vải / cắt<input id="qHuXuong" type="number" min="0" inputmode="numeric" value="0"></label>
           </div>
+          <div id="qLoai" class="hang" role="group" aria-label="Loại lỗi do may"></div>
           <label>Lý do hư / ghi chú QC<input id="qLyDo" placeholder="VD: 2 cái thủng vải ở thân trước"></label>
           <p class="ghichu">Cái sửa và cái hư ở lại vệ tinh. Cái hư thì xưởng cấp lại vải để vệ tinh may lại. Chỉ trả công cái đạt.</p>
           <p class="ghichu" id="qDat"></p>
@@ -199,6 +202,9 @@
         </div>
         <button class="nut phu" type="button" id="gThem">+ Giao cho vệ tinh</button>
       </div>
+      <div class="khoi" id="khuHD"><h4>Hoá đơn</h4><div class="luoi">
+        <label class="tick"><input type="checkbox" id="fHD"> Đã xuất hoá đơn</label>
+        <label>Số hoá đơn<input id="fSoHD"></label><label>Ngày hoá đơn<input id="fNgayHD" type="date"></label></div></div>
       <label class="tick" id="khuThu"><input type="checkbox" id="fThuDu"> Tiền đã về đủ</label>
       <div class="khoi" id="khuPhanHoi">
         <h4>Phản hồi của khách</h4>
@@ -225,6 +231,7 @@
     </form>
   </dialog>
 
+<script src="/cong-no/tinh.js"></script>
 <script>
 (function () {
   const SUPABASE_URL = "https://vulszpepubwjgjfxqbed.supabase.co";
@@ -384,6 +391,8 @@
   const doan = (c) => { const r = phanViec(); let lo = c, hi = c; while (r.includes(lo - 1)) lo--; while (r.includes(hi + 1)) hi++; return [lo, hi]; };
   const duocKeo = (d, den) => { if (!duocSua(d) || den < 1 || den > SO_CHANG) return false; const [lo, hi] = doan(d.chang); return (den >= lo && den <= hi) || den === d.chang + 1; };
   const duocGiaoVT = () => ["toan_quyen", "dieu_phoi"].includes(ghe());
+  const duocHD = () => ["toan_quyen", "ke_toan"].includes(ghe());
+  const S = () => ({ don: dsDon, giao: giaoMay, qc: qcLan, veTinh, homNay: homNay() });
   const duocGhiQC = () => ["toan_quyen", "qc"].includes(ghe());
   const soNgay = (d) => Math.max(0, Math.floor((Date.now() - new Date(d.vao_chang_luc).getTime()) / 864e5));
   const homNay = () => new Date().toISOString().slice(0, 10);
@@ -425,6 +434,7 @@
       `<span class="do">Chấm đỏ <b>${doCount}</b></span>` +
       `<span>Trễ hạn <b>${conChay.filter(treHan).length}</b></span>` +
       `<span>Đã giao chưa thu đủ <b>${conChay.filter((d) => d.chang >= CHANG_GIAO_KHACH && !d.da_thu_du).length}</b></span>` +
+      `<span>Giao chưa có hoá đơn <b class="${dsDon.some((d) => d.chang >= CHANG_GIAO_KHACH && !d.da_xuat_hd) ? "trehan" : ""}">${dsDon.filter((d) => d.chang >= CHANG_GIAO_KHACH && !d.da_xuat_hd).length}</b></span>` +
       `<span>Khiếu nại <b>${conChay.filter((d) => d.muc_hai_long === "khieu_nai").length}</b></span>` +
       (loc.vt ? (() => {
         const g = giaoMay.filter((x) => x.ve_tinh_id === loc.vt);
@@ -454,6 +464,7 @@
               return `<b class="${t.dat >= t.giao ? "du" : ""}${loc.vt === id ? " chon" : ""}" title="${esc(tenVT(id))}">${esc(v.ma || v.ten || "?")} may ${t.giao} · đạt ${t.dat}</b>`;
             }).join(" ")}</span>`; })() +
           (c >= CHANG_GIAO_KHACH && !d.da_thu_du ? `<span class="trehan">Chưa thu đủ</span>` : "") +
+          (d.da_xuat_hd ? `<span>✓ Đã có hoá đơn</span>` : c >= CHANG_GIAO_KHACH ? `<span class="trehan">Chưa có hoá đơn</span>` : "") +
           (d.muc_hai_long ? `<span>${HAI_LONG[d.muc_hai_long]}</span>` : "");
         b.innerHTML =
           `<div class="dau"><span class="ma">${esc(d.ma_don)}</span><span class="p">${d.uu_tien}</span></div>` +
@@ -501,6 +512,8 @@
     $("kVai").checked = !moi && d.khoa_vai;
     $("kRap").checked = !moi && d.khoa_rap;
     $("fThuDu").checked = !moi && d.da_thu_du;
+    $("fHD").checked = !moi && !!d.da_xuat_hd; $("fSoHD").value = moi ? "" : (d.so_hoa_don || ""); $("fNgayHD").value = moi ? "" : (d.ngay_hoa_don || "");
+    $("khuHD").classList.toggle("an", moi);
     $("fHaiLong").value = moi ? "" : (d.muc_hai_long || "");
     $("fPhanHoi").value = moi ? "" : (d.phan_hoi || "");
     $("fHoanTat").checked = !moi && d.hoan_tat;
@@ -531,13 +544,14 @@
       if (el.closest("#khuGiaoMay")) return;
       el.disabled = keToan ? !["fThuDu", "fGhiChu", "fGiaGC"].includes(el.id) : !sua;
     });
+    ["fHD", "fSoHD", "fNgayHD"].forEach((i) => { $(i).disabled = !duocHD(); });
     if (!moi) $("fNhay").disabled = !sua;
     if (moi) [...$("fChang").options].forEach((o) => { o.disabled = !phanViec().includes(+o.value); });
     if (moi) $("fChang").value = String(phanViec()[0] || 1);
     $("fMa").disabled = !moi && ghe() !== "toan_quyen";
     $("nutLuu").classList.toggle("an", !sua && !keToan);
     $("nutXoa").classList.toggle("an", moi || !toi || toi.vai_tro !== "admin");
-    $("quyen").textContent = keToan ? "Kế toán: chỉ tick «Tiền đã về đủ» và ghi chú." :
+    $("quyen").textContent = keToan ? "Kế toán: sửa được hoá đơn, giá gia công, «Tiền đã về đủ» và ghi chú." :
       sua ? "" : `Đơn đang ở «${CHANG[c]}», không thuộc phần việc của ghế ${TEN_GHE[ghe()]} nên chị chỉ xem được.`;
     $("hopDon").showModal();
 
@@ -592,6 +606,7 @@
     $("qNhan").value = con;
     $("qSua").value = 0; $("qHuMay").value = 0; $("qHuXuong").value = 0; $("qLyDo").value = "";
     $("qLoiMsg").textContent = "";
+    $("qLoai").innerHTML = '<span class="ghichu">Lỗi gì (chọn được nhiều):</span>' + CongNo.LOAI_LOI.map((l) => `<button class="chip" type="button" data-loi="${esc(l)}" aria-pressed="false">${esc(l)}</button>`).join("");
     tinhQC();
     $("qcForm").classList.remove("an"); $("gThem").classList.add("an");
     $("qNhan").focus();
@@ -612,9 +627,11 @@
     if (s.nhan > con) { $("qLoiMsg").textContent = `Vệ tinh chỉ còn giữ ${con} cái.`; return; }
     if (s.dat < 0) { $("qLoiMsg").textContent = "Sửa + hư không được nhiều hơn số nhận về."; return; }
     if ((s.hm || s.hx) && !$("qLyDo").value.trim()) { $("qLoiMsg").textContent = "Có cái hư thì ghi lý do để biết lỗi ở khâu nào."; return; }
+    const loi = [...$("qLoai").querySelectorAll("[aria-pressed=true]")].map((b) => b.dataset.loi);
+    if ((s.sua || s.hm) && !loi.length) { $("qLoiMsg").textContent = "Có cái trả lại thì chọn lỗi gì, để biết vệ tinh hay sai chỗ nào."; return; }
     $("qLuu").disabled = true;
     try {
-      const r = await db.taoQc({ giao_may_id: x.id, ngay: $("qNgay").value || homNay(), so_nhan: s.nhan, so_dat: s.dat, so_sua: s.sua, hu_may: s.hm, hu_xuong: s.hx, ly_do: $("qLyDo").value.trim() || null });
+      const r = await db.taoQc({ loai_loi: s.sua || s.hm ? loi : [], giao_may_id: x.id, ngay: $("qNgay").value || homNay(), so_nhan: s.nhan, so_dat: s.dat, so_sua: s.sua, hu_may: s.hm, hu_xuong: s.hx, ly_do: $("qLyDo").value.trim() || null });
       qcLan.push(r);
       const g = await db.layGiaoMay(x.id); giaoMay = giaoMay.map((y) => (y.id === g.id ? g : y));
       $("qcForm").classList.add("an"); $("gThem").classList.remove("an");
@@ -624,6 +641,7 @@
   }
   $("qHuy").addEventListener("click", () => { $("qcForm").classList.add("an"); $("gThem").classList.remove("an"); });
   $("qLuu").addEventListener("click", luuQC);
+  $("qLoai").addEventListener("click", (e) => { const b = e.target.closest("[data-loi]"); if (b) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); });
   ["qNhan", "qSua", "qHuMay", "qHuXuong"].forEach((i) => $(i).addEventListener("input", tinhQC));
 
   function dienVeTinh() {
@@ -633,11 +651,20 @@
       '<option value="__moi">＋ Thêm vệ tinh mới…</option>';
   }
 
+  // Gợi ý giao cho ai + cảnh báo vệ tinh đang bị trả hàng nhiều
+  function veGoiY() {
+    const ds = CongNo.goiY(S(), dangMo.san_pham), tot = ds.filter((g) => !g.tranh).slice(0, 3), chon = ds.find((g) => g.vt.id === $("gVeTinh").value);
+    const ta = (g) => [g.daMay ? "đã may mã này" : "", g.loi.tiLe == null ? "chưa có số QC" : "bị trả " + String(g.loi.tiLe).replace(".", ",") + "%", "đang giữ " + g.giu + " cái", g.tre ? "trễ hạn " + g.tre + " lô" : ""].filter(Boolean).join(", ");
+    const m = chon && chon.dungMa && chon.dungMa.tra ? chon.dungMa : null;
+    $("gGoiY").innerHTML = (chon && (chon.tranh || m || chon.loi.muc === "vang") ? `<p class="${chon.tranh ? "trehan" : ""}"><b>${esc(chon.vt.ma || chon.vt.ten)}: ${m ? "riêng mã này " + esc(CongNo.taLoi(m)) : esc(CongNo.taLoi(chon.loi))}.</b>${chon.tranh ? " Nên giao người khác, hoặc kiểm vài cái đầu trước khi may hàng loạt." : ""}</p>` : "") +
+      (gmDangSua ? "" : `<p>Gợi ý giao: ${tot.map((g, i) => `<br>${i + 1}. <b>${esc(tenVT(g.vt.id))}</b> (${esc(ta(g))})`).join("") || "chưa có vệ tinh phù hợp"}</p>`);
+  }
   function moGM(x) {
     gmDangSua = x || null;
     dienVeTinh();
     const daGiao = giaoMay.filter((y) => y.don_id === dangMo.id).reduce((s, y) => s + y.so_luong_giao, 0);
-    $("gVeTinh").value = x ? x.ve_tinh_id : (veTinh[0] ? veTinh[0].id : "__moi");
+    $("gVeTinh").value = x ? x.ve_tinh_id : ((CongNo.goiY(S(), dangMo.san_pham)[0] || { vt: { id: "__moi" } }).vt.id);
+    veGoiY();
     $("gGiao").value = x ? x.so_luong_giao : Math.max(0, (dangMo.so_luong || 0) - daGiao) || "";
     $("gGia").value = x ? x.don_gia : (dangMo.don_gia_gia_cong ?? "");
     $("gNgay").value = x ? x.ngay_giao : homNay();
@@ -683,6 +710,7 @@
   }
 
   $("gThem").addEventListener("click", () => moGM(null));
+  $("gVeTinh").addEventListener("change", veGoiY);
   $("gHuy").addEventListener("click", () => { $("gmForm").classList.add("an"); $("gThem").classList.remove("an"); });
   $("gLuu").addEventListener("click", luuGM);
 
@@ -695,7 +723,9 @@
   function docForm() {
     const sl = $("fSoLuong").value;
     const gc = $("fGiaGC").value;
+    const hd = duocHD() && dangMo ? { da_xuat_hd: $("fHD").checked, so_hoa_don: $("fSoHD").value.trim() || null, ngay_hoa_don: $("fNgayHD").value || null } : {};
     return {
+      ...hd,
       don_gia_gia_cong: gc === "" ? null : parseInt(gc, 10),
       ma_don: $("fMa").value.trim(),
       ten_khach: $("fKhach").value.trim(),
@@ -793,7 +823,7 @@
     if (!phien) { location.href = "/"; return; }
     try { toi = await db.toi(phien.user.id); } catch (e) { toi = null; }
     if (!toi || toi.trang_thai !== "dang_lam") { location.href = "/"; return; }
-    $("nutTao").classList.toggle("an", !duocSua(null));
+    $("nutTao").classList.toggle("an", !duocSua(null)); $("linkCongNo").classList.toggle("an", !duocHD()); if (CHAY_THU) $("linkCongNo").href = "/cong-no/?thu=1";
     $("toi").textContent = toi.ho_ten + " · " + ({ admin: "Quản trị", quan_ly: "Quản lý", nhan_vien: "Nhân viên" }[toi.vai_tro] || toi.vai_tro);
     await taiLai();
     $("dangTai").classList.add("an");

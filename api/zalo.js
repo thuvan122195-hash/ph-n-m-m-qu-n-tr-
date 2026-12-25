@@ -8,6 +8,7 @@ const { soan, thieu: thieuHD } = require("./_hop-dong");
 const { ganVai, dinhMucCu, nhuCau, truKho, huyPhieu, catThat, tongCai, phieuXuat } = require("./_kho");
 const { maHang } = require("./_bang-gia");
 const { dienTuDonCu } = require("./_dat-lai");
+const { traLoiBaoCao } = require("./_bao-cao");
 
 const e = encodeURIComponent;
 const boDau = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
@@ -504,6 +505,7 @@ async function xuLy(body) {
 
     const [ghe] = await db("nhan_vien?select=id,vai_tro,chuc_vu,trang_thai&ma_nv=eq." + e(ma));
     if (!ghe || ghe.trang_thai !== "dang_lam") return await traLoi(chatId, "Mã ghế " + ma + " đang tạm khoá. Báo Sếp mở lại.");
+    if (!coAnh && text) { const bc = await traLoiBaoCao(goc.replace(/[.!?\s"]+$/g, "").replace(/^["\s]+/, ""), ghe); if (bc) return await traLoi(chatId, bc); }
     const chiCat = !duocTaoDon(ghe) && duocGuiSoCat(ghe);
     if (!duocTaoDon(ghe) && !chiCat) return await traLoi(chatId, "Bot đã lưu tin của " + ma + ". Hiện bot mới ghi được ĐƠN HÀNG (Sếp, Quản lý, Sale, Điều phối gửi); phiếu của ghế bạn bot chưa tự ghi sổ.");
 

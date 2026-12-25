@@ -1,1 +1,1 @@
-{ "functions": { "api/zalo.js": { "maxDuration": 180 }, "api/zalo-noi.js": { "maxDuration": 180 } } }
+{ "functions": { "api/zalo.js": { "maxDuration": 180 }, "api/zalo-noi.js": { "maxDuration": 180 } }, "crons": [{ "path": "/api/nhac-viec", "schedule": "0 1 * * *" }] }

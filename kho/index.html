@@ -100,6 +100,7 @@
         <label>Ngày nhập<input id="nNgay" type="date"></label>
         <label>Nhà cung cấp<input id="nNcc" placeholder="VD: Vải Tân Bình / Tồn đầu kỳ"></label>
         <label>Số hoá đơn<input id="nHoaDon" placeholder="Số HĐ GTGT (nếu có)"></label>
+        <label>Tiền thuế GTGT (đồng)<input id="nThue" type="number" min="0" inputmode="numeric" placeholder="Theo hoá đơn, nếu có"></label>
         <label>Ghi chú<input id="nGhiChu"></label>
       </div>
       <div class="cuon"><table><thead><tr><th>Loại</th><th>Mã vải</th><th>Mã màu</th><th>Tên</th><th class="so">Khổ</th><th class="so">Số lượng</th><th>ĐV</th><th class="so">Đơn giá</th><th class="so">Thành tiền</th><th></th></tr></thead><tbody id="bNhap"></tbody></table></div>
@@ -332,9 +333,9 @@
     try {
       const dong = [];
       for (const d of ok) dong.push({ vat_tu_id: await damBaoVT(d.loai, d.ma_vai, d.ma_mau, { ten: d.ten || null, don_vi: d.don_vi || "m", kho_cm: d.kho ? +d.kho : null }), so_luong: +d.so_luong, don_gia: d.don_gia ? +d.don_gia : null });
-      const ph = await db.taoPhieu({ loai: "nhap", ngay: $("nNgay").value || homNay(), ncc: $("nNcc").value.trim(), so_hoa_don: $("nHoaDon").value.trim() || null, ghi_chu: $("nGhiChu").value.trim() || null }, dong);
+      const ph = await db.taoPhieu({ loai: "nhap", ngay: $("nNgay").value || homNay(), ncc: $("nNcc").value.trim(), so_hoa_don: $("nHoaDon").value.trim() || null, tien_thue: Math.round(+$("nThue").value) || 0, ghi_chu: $("nGhiChu").value.trim() || null }, dong);
       bao("Đã lập phiếu nhập " + ph.so_phieu + ".");
-      dongNhap = [dongNhapMoi()]; ["nNcc", "nHoaDon", "nGhiChu"].forEach((k) => $(k).value = "");
+      dongNhap = [dongNhapMoi()]; ["nNcc", "nHoaDon", "nThue", "nGhiChu"].forEach((k) => $(k).value = "");
       await napLai(); veNhap();
     } catch (err) { bao("Lỗi: " + err.message); } finally { nut.disabled = false; }
   });

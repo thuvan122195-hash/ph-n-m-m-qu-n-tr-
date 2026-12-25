@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<title>VANSILK – Doanh thu và công nợ</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="/cong-no/tinh.js"></script>
+<style>
+  :root { --nen:#f6f1ea; --the:#fff; --chu:#2b2420; --phu:#75695f; --vien:#e6dcd0; --chinh:#8c2f39; --loi:#b3261e; --xanh:#2f6b4f; --vang:#8a5f00; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--nen); font-family:"Be Vietnam Pro", system-ui, sans-serif; color:var(--chu); font-size:14px; }
+  button, input, select { font:inherit; }
+  .an { display:none !important; }
+  header { background:var(--the); border-bottom:1px solid var(--vien); padding:10px 16px; display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; justify-content:space-between; }
+  .logo { font-family:"Playfair Display", serif; font-size:22px; letter-spacing:3px; color:var(--chinh); text-decoration:none; }
+  .hang { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .nut { border:1px solid var(--chinh); border-radius:10px; padding:9px 14px; background:var(--chinh); color:#fff; font-weight:600; cursor:pointer; min-height:40px; text-decoration:none; display:inline-flex; align-items:center; }
+  .nut.phu { background:transparent; color:var(--chinh); border-color:var(--vien); }
+  .nut.nho { padding:5px 10px; min-height:34px; font-size:13px; }
+  .nut:disabled { opacity:.5; }
+  main { max-width:1200px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+  h1 { font-size:22px; margin:0; } h2 { font-size:16px; margin:0 0 8px; } h3 { font-size:14px; margin:14px 0 6px; }
+  .tab { display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; }
+  .tab button { border:1px solid var(--vien); background:var(--the); border-radius:10px; padding:9px 14px; min-height:40px; white-space:nowrap; cursor:pointer; color:var(--chu); }
+  .tab button[aria-selected=true] { background:var(--chinh); color:#fff; border-color:var(--chinh); font-weight:600; }
+  label { display:flex; gap:6px; align-items:center; color:var(--phu); font-size:13px; }
+  select, input:not([type=checkbox]) { padding:8px 10px; border:1px solid var(--vien); border-radius:10px; background:#fff; color:var(--chu); min-width:0; }
+  input[type=checkbox] { width:22px; height:22px; accent-color:var(--xanh); }
+  .tom { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:10px; }
+  .o { background:var(--the); border:1px solid var(--vien); border-radius:12px; padding:12px 14px; display:grid; gap:2px; align-content:start; }
+  .o span, .o small { color:var(--phu); font-size:12px; } .o b { font-size:20px; font-variant-numeric:tabular-nums; }
+  .khung { background:var(--the); border:1px solid var(--vien); border-radius:12px; padding:14px; }
+  .cuon { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:8px; border-bottom:1px solid var(--vien); text-align:left; vertical-align:top; }
+  th { font-size:12px; color:var(--phu); font-weight:600; white-space:nowrap; }
+  .so { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td.ten { font-weight:600; min-width:140px; }
+  tr.tong td { font-weight:700; border-top:2px solid var(--vien); }
+  .do { color:var(--loi); font-weight:600; } .vang { color:var(--vang); font-weight:600; } .xanh { color:var(--xanh); font-weight:600; }
+  .ghichu { color:var(--phu); font-size:13px; margin:0 0 8px; line-height:1.5; }
+  .bao-ds { list-style:none; margin:0; padding:0; } .bao-ds li { padding:8px 0; border-bottom:1px solid var(--vien); } .bao-ds li:last-child { border:0; }
+  dialog { border:1px solid var(--vien); border-radius:14px; padding:18px; width:min(620px, calc(100vw - 24px)); max-height:90vh; overflow:auto; color:var(--chu); } dialog::backdrop { background:rgba(43,36,32,.45); }
+  .luoi { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; } .luoi label { display:grid; gap:4px; }
+  .thu { background:#b3261e; color:#fff; padding:10px 16px; } .thu a { color:#fff; font-weight:700; }
+  .noi { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); background:var(--chu); color:#fff; padding:10px 16px; border-radius:10px; z-index:20; max-width:calc(100vw - 32px); }
+</style>
+</head>
+<body>
+  <div id="thanhThu" class="thu an"><b>BẢN CHẠY THỬ, KHÔNG LƯU.</b> Số ở đây là mẫu. <a href="/">Vào bản thật</a></div>
+  <header>
+    <div class="hang"><a class="logo" href="/">VANSILK</a><span class="ghichu" id="toi" style="margin:0"></span></div>
+    <div class="hang"><a class="nut phu" href="/don-hang/">Bảng đơn hàng</a><a class="nut phu" href="/gia-cong/">Tiền gia công</a><button class="nut phu" id="nutTai" type="button">Tải lại</button></div>
+  </header>
+  <main>
+    <h1>Doanh thu và công nợ</h1>
+    <div class="tab" role="tablist" id="tab"></div>
+    <p class="do an" id="loiChung"></p>
+    <div id="than"><p class="ghichu">Đang tải…</p></div>
+  </main>
+  <dialog id="hop"></dialog>
+<script>
+(function () {
+  const C = window.CongNo, $ = (id) => document.getElementById(id), THU = new URLSearchParams(location.search).has("thu");
+  const SUPABASE_URL = "https://vulszpepubwjgjfxqbed.supabase.co", SUPABASE_KEY = "sb_publishable_ov_B2wedxoZymZQ-j7DKxA_LOkRqXxl"; // khoá công khai, bảng đã bật RLS
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const tien = (n) => n == null ? "Chưa có giá" : Math.round(n).toLocaleString("vi-VN") + "đ";
+  const ty = (n) => Math.abs(n) >= 1e8 ? (n / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 2 }) + " tỷ" : tien(n);
+  const ngayVN = (s) => s ? s.slice(0, 10).split("-").reverse().join("/") : "";
+  const homNay = () => C.ngayCua(new Date().toISOString());
+  const bao = (m) => { const e = document.createElement("div"); e.className = "noi"; e.setAttribute("role", "status"); e.textContent = m; document.body.appendChild(e); setTimeout(() => e.remove(), 3500); };
+
+  function dbThat() {
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY), tra = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+    const het = async (tao) => { const r = []; for (let i = 0; ; i += 1000) { const d = tra(await tao().range(i, i + 999)); r.push(...d); if (d.length < 1000) return r; } };
+    const lay = (b, cot, them) => het(() => { const q = sb.from(b).select(cot || "*"); return (them ? them(q) : q).order(b === "don_phieu" ? "don_id" : "id"); });
+    return {
+      async toi() { const { data } = await sb.auth.getSession(); if (!data.session) return null; return tra(await sb.from("nhan_vien").select("id,ho_ten,chuc_vu,vai_tro,trang_thai").eq("id", data.session.user.id).maybeSingle()); },
+      async duoc() { return tra(await sb.rpc("quyen_tien")); },
+      async tai() {
+        const tu = new Date(Date.now() - (C.SO_NGAY_XET + 1) * 864e5).toISOString().slice(0, 10);
+        const [don, phieu, thu, lichSu, khach, ncc, soNcc, nhap, giao, qc, veTinh] = await Promise.all([lay("don_hang"), lay("don_phieu", "don_id,gia_ban,thong_tin"), lay("thu_tien"), lay("don_hang_lich_su", "id,don_id,tu_chang,den_chang,luc", (q) => q.gte("den_chang", C.GIAO_KHACH)),
+          lay("khach_hang"), lay("nha_cung_cap"), lay("so_ncc"), lay("phieu_kho", "id,so_phieu,ngay,ncc,so_hoa_don,tien_thue,phieu_kho_dong(so_luong,don_gia)", (q) => q.eq("loai", "nhap")), lay("giao_may"), lay("qc_lan", "*", (q) => q.gte("ngay", tu)), lay("ve_tinh", "id,ma,ten,dang_lam")]);
+        return { don, phieu, thu, lichSu, khach, ncc, soNcc, nhap, giao, qc, veTinh };
+      },
+      async them(b, r) { return tra(await sb.from(b).insert(r).select().single()); },
+      async sua(b, id, r) { return tra(await sb.from(b).update(r).eq("id", id).select().single()); },
+      async xoa(b, id) { const r = tra(await sb.from(b).delete().eq("id", id).select()); if (!r.length) throw new Error("Không xoá được."); },
+      async gia(id, g, vat) { return tra(await sb.rpc("ghi_gia_ban", { p_don: id, p_gia: g, p_vat: vat })); }
+    };
+  }
+  function dbThu() {
+    const n = (k) => new Date(Date.now() - k * 864e5).toISOString(), g = (k) => C.ngayCua(n(k)); let so = 100;
+    const d = (id, khach, sp, sl, chang, k, o) => Object.assign({ id, ma_don: "DH-" + id, ten_khach: khach, san_pham: sp, so_luong: sl, so_giao: null, chang, vao_chang_luc: n(k), da_thu_du: false, hoan_tat: false, da_xuat_hd: false }, o);
+    const S = { don: [d("1", "Khách A", "TPDAM900-Đầm mẫu", 100, 11, 20), d("2", "khach a", "TPAO900-Áo mẫu", 50, 12, 3, { da_xuat_hd: true, so_hoa_don: "12", ngay_hoa_don: g(3) }), d("3", "Khách B", "TPDAM900-Đầm mẫu", 80, 7, 2), d("4", "Khách C", "TPQUAN900-Quần", 60, 11, 1)],
+      phieu: [{ don_id: "1", gia_ban: 200000, thong_tin: { vat: "chua_gom" } }, { don_id: "2", gia_ban: 108000, thong_tin: { vat: "da_gom" } }, { don_id: "3", gia_ban: 150000 }],
+      thu: [{ id: 1, don_id: "1", khach_id: null, ngay: g(10), so_tien: 10000000 }], lichSu: [], khach: [{ id: "k1", ten: "Khách A", ten_khac: [], no_dau_ky: 5000000, ngay_dau_ky: g(60), han_no_ngay: 15 }],
+      ncc: [{ id: "n1", ten: "Vải Mẫu", ten_khac: [], no_dau_ky: 20000000, ngay_dau_ky: g(60), han_no_ngay: 30 }], soNcc: [{ id: 1, ncc_id: "n1", loai: "tra", ngay: g(5), so_tien: 12000000 }],
+      nhap: [{ so_phieu: "PN-1", ngay: g(8), ncc: "vải mẫu", tien_thue: 800000, phieu_kho_dong: [{ so_luong: 100, don_gia: 100000 }] }],
+      veTinh: [{ id: "v1", ma: "XM-A", ten: "Vệ tinh A", dang_lam: true }, { id: "v2", ma: "XM-B", ten: "Vệ tinh B", dang_lam: true }],
+      giao: [{ id: "g1", don_id: "1", ve_tinh_id: "v1", so_luong_giao: 100, so_dat: 100, thanh_tien: 2800000 }, { id: "g3", don_id: "3", ve_tinh_id: "v2", so_luong_giao: 80, so_dat: 0, thanh_tien: 0 }],
+      qc: [{ giao_may_id: "g1", ngay: g(22), so_nhan: 100, so_dat: 75, so_sua: 22, hu_may: 3, hu_xuong: 0, loai_loi: ["Đường may", "Lệch thông số"], ly_do: "sườn lệch" }] };
+    return { async toi() { return { ho_ten: "Chạy thử", trang_thai: "dang_lam" }; }, async duoc() { return true; }, async tai() { return JSON.parse(JSON.stringify(S)); },
+      async them(b, r) { const x = Object.assign({ id: ++so, no_dau_ky: 0, ten_khac: [] }, r); S[{ thu_tien: "thu", so_ncc: "soNcc", khach_hang: "khach", nha_cung_cap: "ncc" }[b]].push(x); return x; },
+      async sua(b, id, r) { const x = S[{ don_hang: "don", khach_hang: "khach", nha_cung_cap: "ncc" }[b]].find((y) => y.id === id); return Object.assign(x, r); },
+      async xoa(b, id) { const k = { thu_tien: "thu", so_ncc: "soNcc" }[b]; S[k] = S[k].filter((x) => x.id !== id); },
+      async gia(id, g, vat) { const p = S.phieu.find((x) => x.don_id === id); if (p) { p.gia_ban = g; p.thong_tin = { vat }; } else S.phieu.push({ don_id: id, gia_ban: g, thong_tin: { vat } }); } };
+  }
+  const db = THU ? dbThu() : dbThat();
+  const TAB = [["canhbao", "Cảnh báo"], ["doanhthu", "Doanh thu theo khách"], ["don", "Đơn và hoá đơn"], ["khach", "Công nợ khách"], ["ncc", "Công nợ nhà cung cấp"], ["vetinh", "Lỗi vệ tinh"]];
+  let S = null, D = [], L = [], N = null, tab = TAB.some((t) => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : "canhbao", ky = homNay().slice(0, 7), loc = "tat", tim = "";
+  const khoang = () => { if (ky === "nam") return [homNay().slice(0, 4) + "-01-01", homNay()]; if (ky === "tat") return ["2000-01-01", "2999-12-31"]; return [ky + "-01", ky + "-31"]; };
+  const bang = (dau, than, rong) => `<div class="cuon"><table><thead><tr>${dau.map((h) => `<th${h[0] === ">" ? ' class="so"' : ""}>${h.replace(">", "")}</th>`).join("")}</tr></thead><tbody>${than || `<tr><td colspan="${dau.length}" class="ghichu">${rong}</td></tr>`}</tbody></table></div>`;
+  const sp = (x) => `${esc(x.d.ma_don)}<br><span class="ghichu">${esc(x.d.san_pham || "")}</span>`;
+
+  function veCanhBao() {
+    const hd = D.filter((x) => x.thieuHoaDon), no = D.filter((x) => x.quaHan), gia = D.filter((x) => x.thieuGia && !x.d.hoan_tat && x.d.chang >= 5), loi = L.filter((l) => l.muc === "do" || l.theoMa.some((m) => m.muc === "do")), nccQH = N.ds.filter((r) => r.quaHan > 0), vat = D.filter((x) => x.daGiao && x.chuaRoThue);
+    const muc = (ten, ds, f, rong) => `<section class="khung"><h2 class="${ds.length ? "do" : ""}">${ten}${ds.length ? ": " + ds.length : ""}</h2><ul class="bao-ds">${ds.map((x) => `<li>${f(x)}</li>`).join("") || `<li class="ghichu">${rong}</li>`}</ul></section>`;
+    return muc("Đã giao mà chưa có hoá đơn", hd, (x) => `<b>${esc(x.d.ma_don)}</b> · ${esc(x.tenKhach)} · ${esc(x.d.san_pham || "")} · giao ${ngayVN(x.ngayGiao)}, đã ${x.tuoi} ngày${x.tong ? " · " + tien(x.tong) : ""} <button class="nut phu nho" data-don="${x.d.id}">Đánh dấu hoá đơn</button>`, "Không có đơn nào.") +
+      muc("Vệ tinh bị trả hàng nhiều", loi, (l) => { const m = l.theoMa.filter((y) => y.muc === "do"); return `<b>${esc(l.vt.ma || "")} ${esc(l.vt.ten)}</b> · ${esc(C.taLoi(l))}${m.length ? `<br><span class="ghichu">Mã lỗi nhiều: ${m.map((y) => esc(y.ma) + " " + String(y.tiLe).replace(".", ",") + "%").join("; ")}</span>` : ""}`; }, "Chưa có vệ tinh nào vượt mức cảnh báo.") +
+      muc("Khách quá hạn trả tiền", no, (x) => `<b>${esc(x.tenKhach)}</b> · ${esc(x.d.ma_don)} · còn ${tien(x.con)} · giao đã ${x.tuoi} ngày <button class="nut phu nho" data-don="${x.d.id}">Ghi tiền khách trả</button>`, "Không có khoản nào.") +
+      muc("Mình quá hạn trả nhà cung cấp", nccQH, (r) => `<b>${esc(r.ncc.ten)}</b> · quá hạn ${tien(r.quaHan)} trên tổng nợ ${tien(r.no)}`, "Không có khoản nào.") +
+      muc("Đơn sản xuất chưa có giá bán", gia, (x) => `<b>${esc(x.d.ma_don)}</b> · ${esc(x.tenKhach)} · ${esc(x.d.san_pham || "")} <button class="nut phu nho" data-don="${x.d.id}">Điền giá</button>`, "Đơn nào cũng có giá.") +
+      (vat.length ? muc("Đơn đã giao chưa rõ giá gồm thuế hay chưa", vat, (x) => `<b>${esc(x.d.ma_don)}</b> · ${esc(x.tenKhach)} <button class="nut phu nho" data-don="${x.d.id}">Chọn</button>`, "") : "") +
+      (N.la.length ? muc("Phiếu nhập kho ghi tên nhà cung cấp chưa có trong danh sách", N.la, (t) => `${esc(t)}: chưa tính vào công nợ`, "") : "");
+  }
+  function chonKy() {
+    const co = [...new Set([homNay().slice(0, 7), ...D.filter((x) => x.ngayGiao).map((x) => x.ngayGiao.slice(0, 7))])].sort().reverse();
+    return `<label>Kỳ <select id="ky">${co.map((t) => `<option value="${t}">Tháng ${t.slice(5)}/${t.slice(0, 4)}</option>`).join("")}<option value="nam">Năm nay</option><option value="tat">Tất cả</option></select></label>`;
+  }
+  function veDoanhThu() {
+    const r = C.theoKhach(S, D, ...khoang()).filter((x) => x.donGiao || x.donLam), t = (k) => C.cong(r, k);
+    return `<div class="hang">${chonKy()}</div><div class="tom"><div class="o"><span>Doanh thu chưa thuế</span><b>${ty(t("doanhThu"))}</b><small>${t("donGiao")} đơn đã giao, ${t("soCai").toLocaleString("vi-VN")} cái${t("chuaRo") ? `, ${t("chuaRo")} đơn chưa có giá` : ""}</small></div>
+      <div class="o"><span>Đang làm, chưa giao</span><b>${ty(t("dangLam"))}</b><small>${t("donLam")} đơn${t("lamChuaGia") ? `, ${t("lamChuaGia")} đơn chưa có giá` : ""}</small></div></div>
+      <section class="khung"><h2>Từng khách</h2><p class="ghichu">Doanh thu tính theo ngày giao cho khách, chưa gồm thuế.</p>${bang(["Khách", ">Đơn đã giao", ">Số cái", ">Doanh thu", ">Tỉ trọng", ">Đơn đang làm", ">Giá trị đang làm"],
+        r.map((x) => `<tr><td class="ten">${esc(x.ten)}</td><td class="so">${x.donGiao}</td><td class="so">${x.soCai}</td><td class="so">${tien(x.doanhThu)}${x.chuaRo ? `<br><span class="vang">${x.chuaRo} đơn chưa có giá</span>` : ""}</td><td class="so">${t("doanhThu") ? Math.round(x.doanhThu * 100 / t("doanhThu")) + "%" : ""}</td><td class="so">${x.donLam}</td><td class="so">${tien(x.dangLam)}${x.lamChuaGia ? `<br><span class="vang">${x.lamChuaGia} đơn chưa có giá</span>` : ""}</td></tr>`).join(""), "Chưa có đơn nào.")}</section>`;
+  }
+  function veDon() {
+    const q = C.khoa(tim), LOC = { tat: () => true, giao: (x) => x.daGiao, hd: (x) => x.thieuHoaDon, no: (x) => x.daGiao && x.con > 0, gia: (x) => x.thieuGia };
+    const r = D.filter((x) => LOC[loc](x) && (!q || C.khoa([x.d.ma_don, x.d.san_pham, x.tenKhach].join(" ")).includes(q))).sort((a, b) => b.daGiao - a.daGiao || String(b.ngayGiao || b.d.ma_don).localeCompare(String(a.ngayGiao || a.d.ma_don)));
+    return `<div class="hang"><label>Xem <select id="loc"><option value="tat">Tất cả đơn</option><option value="giao">Đã giao</option><option value="hd">Đã giao, chưa hoá đơn</option><option value="no">Còn nợ</option><option value="gia">Chưa có giá bán</option></select></label><input id="tim" type="search" placeholder="Tìm mã, khách, sản phẩm" aria-label="Tìm đơn" value="${esc(tim)}"></div>
+      <section class="khung">${bang(["Hoá đơn", "Đơn", "Khách", ">Số cái", ">Giá bán", ">Tổng gồm thuế", ">Đã thu", ">Còn nợ", "Tình trạng", ""], r.map((x) => `<tr><td><label title="Đã xuất hoá đơn"><input type="checkbox" data-hd="${x.d.id}" aria-label="Đã xuất hoá đơn ${esc(x.d.ma_don)}"${x.d.da_xuat_hd ? " checked" : ""}>${x.d.so_hoa_don ? "Số " + esc(x.d.so_hoa_don) : ""}</label></td><td class="ten">${sp(x)}</td><td>${esc(x.tenKhach)}</td><td class="so">${x.sl ?? ""}</td><td class="so">${x.gia ? tien(x.gia) + `<br><span class="${x.vat ? "ghichu" : "vang"}">${{ chua_gom: "chưa gồm thuế", da_gom: "đã gồm thuế" }[x.vat] || "chưa rõ thuế"}</span>` : '<span class="vang">Chưa có giá</span>'}</td><td class="so">${x.tong == null ? "" : tien(x.tong)}</td><td class="so">${tien(x.daThu)}</td><td class="so ${x.quaHan ? "do" : ""}">${!x.daGiao ? "Chưa giao" : x.trongDauKy ? "Trong nợ đầu kỳ" : x.con == null ? "Chưa có giá" : tien(x.con)}</td><td>${x.daGiao ? "Giao " + ngayVN(x.ngayGiao) + (x.thieuHoaDon ? '<br><span class="do">Chưa có hoá đơn</span>' : "") : "Đang làm"}</td><td><button class="nut phu nho" data-don="${x.d.id}">Mở</button></td></tr>`).join(""), "Không có đơn nào.")}</section>`;
+  }
+  function veKhach() {
+    const r = C.theoKhach(S, D, "2000-01-01", "2999-12-31"), co = r.filter((x) => x.no > 0), am = r.filter((x) => x.no < 0);
+    return `<div class="tom"><div class="o"><span>Khách đang nợ mình</span><b>${ty(C.cong(co, "no"))}</b><small>${co.length} khách</small></div><div class="o"><span>Trong đó quá hạn</span><b class="${C.cong(r, "quaHan") ? "do" : ""}">${ty(C.cong(r, "quaHan"))}</b></div><div class="o"><span>Khách trả trước</span><b>${ty(C.cong(r, "traTruoc") - C.cong(am, "no"))}</b><small>cọc của đơn chưa giao và tiền trả dư</small></div></div>
+      <section class="khung"><div class="hang" style="justify-content:space-between"><h2>Từng khách</h2><button class="nut nho" data-khach="">Thêm khách</button></div><p class="ghichu">Nợ tính từ lúc giao hàng, đã gồm thuế. Hạn trả mặc định 15 ngày như hợp đồng mẫu, sửa được theo từng khách.</p>${bang(["Khách", ">Nợ đầu kỳ", ">Đang nợ", ">Quá hạn", ">Đã trả trước", ">Đơn thiếu hoá đơn", ""], r.map((x) => `<tr><td class="ten">${esc(x.ten)}</td><td class="so">${x.khach ? tien(x.dauKy) : ""}</td><td class="so"><b>${tien(x.no)}</b>${x.noChuaRo ? `<br><span class="vang">${x.noChuaRo} đơn chưa có giá</span>` : ""}</td><td class="so ${x.quaHan ? "do" : ""}">${tien(x.quaHan)}</td><td class="so">${tien(x.traTruoc)}</td><td class="so ${x.thieuHD ? "do" : ""}">${x.thieuHD}</td><td class="hang"><button class="nut phu nho" data-khach="${esc(x.khoa)}">${x.khach ? "Mở" : "Thêm vào danh sách"}</button></td></tr>`).join(""), "Chưa có khách nào.")}</section>`;
+  }
+  function veNCC() {
+    const no = C.cong(N.ds.filter((r) => r.no > 0), "no"), vt = C.cong(S.giao.filter((g) => !g.da_thanh_toan), "thanh_tien");
+    return `<div class="tom"><div class="o"><span>Mình đang nợ nhà cung cấp</span><b>${ty(no)}</b><small>${N.ds.filter((r) => r.no > 0).length} nhà cung cấp</small></div><div class="o"><span>Trong đó quá hạn</span><b class="${C.cong(N.ds, "quaHan") ? "do" : ""}">${ty(C.cong(N.ds, "quaHan"))}</b></div><div class="o"><span>Tiền công vệ tinh chưa trả</span><b>${ty(vt)}</b><small>tính trên số QC đạt</small></div></div>
+      <section class="khung"><div class="hang" style="justify-content:space-between"><h2>Từng nhà cung cấp</h2><button class="nut nho" data-ncc="">Thêm nhà cung cấp</button></div><p class="ghichu">Phiếu nhập kho ghi đúng tên nhà cung cấp sẽ tự cộng vào nợ. Khoản mua không qua kho thì ghi tay.</p>${bang(["Nhà cung cấp", ">Nợ đầu kỳ", ">Mua thêm", ">Đã trả", ">Còn nợ", ">Quá hạn", ""], N.ds.map((r) => `<tr><td class="ten">${esc(r.ncc.ten)}<br><span class="ghichu">${esc(r.ncc.mat_hang || "")}</span></td><td class="so">${tien(r.dauKy)}</td><td class="so">${tien(r.mua)}${r.thieuGia ? `<br><span class="vang">${r.thieuGia} phiếu thiếu giá</span>` : ""}</td><td class="so">${tien(r.tra)}</td><td class="so"><b>${tien(r.no)}</b></td><td class="so ${r.quaHan ? "do" : ""}">${r.ncc.han_no_ngay == null ? "Chưa có hạn" : tien(r.quaHan)}</td><td><button class="nut phu nho" data-ncc="${r.ncc.id}">Mở</button></td></tr>`).join(""), "Chưa có nhà cung cấp nào.")}</section>`;
+  }
+  function veVeTinh() {
+    return `<section class="khung"><h2>Lỗi từng vệ tinh trong ${C.SO_NGAY_XET} ngày</h2><p class="ghichu">Tỉ lệ bị trả = cái phải sửa và hư do may, trên số QC đã kiểm. Hư do vải không tính cho vệ tinh. Đỏ khi từ ${C.NGUONG_DO}% và đã kiểm ít nhất ${C.KIEM_TOI_THIEU} cái, vàng từ ${C.NGUONG_VANG}%.</p>${bang(["Vệ tinh", ">Đã kiểm", ">Bị trả", ">Tỉ lệ", "Từng mã", "Lỗi hay gặp"], L.map((l) => `<tr><td class="ten">${esc(l.vt.ma || "")} ${esc(l.vt.ten)}</td><td class="so">${l.kiem}</td><td class="so">${l.tra}</td><td class="so ${l.muc}">${l.tiLe == null ? "Chưa kiểm" : String(l.tiLe).replace(".", ",") + "%"}</td><td>${l.theoMa.map((m) => `<span class="${m.muc}">${esc(m.ma)} ${m.tra}/${m.kiem}</span>`).join("<br>")}</td><td>${l.loai.map((x) => esc(x.t) + " (" + x.n + " lần)").join(", ")}${l.lyDo.length ? `<br><span class="ghichu">${l.lyDo.slice(0, 4).map(esc).join("; ")}</span>` : ""}</td></tr>`).join(""), "Chưa có vệ tinh nào.")}</section>`;
+  }
+  function ve() {
+    $("tab").innerHTML = TAB.map(([k, t]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${k === tab}">${t}</button>`).join("");
+    $("than").innerHTML = `<div style="display:grid;gap:16px;grid-template-columns:minmax(0,1fr)">${{ canhbao: veCanhBao, doanhthu: veDoanhThu, don: veDon, khach: veKhach, ncc: veNCC, vetinh: veVeTinh }[tab]()}</div>`;
+    if ($("ky")) { $("ky").value = ky; $("ky").onchange = (e) => { ky = e.target.value; ve(); }; }
+    if ($("loc")) { $("loc").value = loc; $("loc").onchange = (e) => { loc = e.target.value; ve(); }; $("tim").onchange = (e) => { tim = e.target.value; ve(); }; }
+  }
+  async function tai() {
+    try { S = await db.tai(); S.homNay = homNay(); D = C.tinhDon(S); L = C.loiVeTinh(S); N = C.theoNCC(S); $("loiChung").classList.add("an"); ve(); }
+    catch (e) { $("loiChung").textContent = "Chưa tải được số liệu: " + e.message; $("loiChung").classList.remove("an"); }
+  }
+
+  // ---------- Hộp nhập ----------
+  const o = (id, nhan, gt, kieu, them) => `<label>${nhan}<input id="${id}" type="${kieu || "text"}" value="${esc(gt ?? "")}" ${them || ""}></label>`;
+  const oTien = (id, nhan, gt) => o(id, nhan, gt ? Number(gt).toLocaleString("vi-VN") : "", "text", 'inputmode="numeric" data-tien placeholder="VD: 1.500.000"');
+  const doc = (id) => $(id).value.trim(), docTien = (id) => { const s = doc(id); return s === "" ? 0 : (/^\s*-/.test(s) ? -1 : 1) * Number(s.replace(/\D/g, "")); };
+  function mo(ten, than, nut) { $("hop").innerHTML = `<h2>${esc(ten)}</h2>${than}<p class="do" id="loiHop" role="alert"></p><div class="hang" style="justify-content:flex-end">${nut || ""}<button class="nut phu" type="button" data-dong>Đóng</button></div>`; if (!$("hop").open) $("hop").showModal(); }
+  async function lam(f, noi, xong) {
+    const nut = [...$("hop").querySelectorAll("button")]; nut.forEach((b) => (b.disabled = true));
+    try { await f(); await tai(); bao(noi); if (xong) xong(); else $("hop").close(); } catch (e) { if ($("loiHop") && $("hop").open) $("loiHop").textContent = /duplicate key/.test(e.message) ? "Tên hoặc mã này đã có trong danh sách." : e.message; else bao(e.message); nut.forEach((b) => (b.disabled = false)); }
+  }
+  // Khoản thu đủ thì tự tick "Tiền đã về đủ"; thêm khoản mà chưa đủ thì giữ nguyên.
+  async function thu(x, soTien, ngay, gc) {
+    await db.them("thu_tien", { don_id: x.d.id, so_tien: soTien, ngay, ghi_chu: gc || null });
+    if (x.tong != null && C.cong(x.phieuThu, "so_tien") + soTien >= x.tong && !x.d.da_thu_du) await db.sua("don_hang", x.d.id, { da_thu_du: true });
+  }
+  function moDon(id) {
+    const x = D.find((y) => y.d.id === id), lai = () => moDon(id); if (!x) return;
+    mo("Đơn " + x.d.ma_don + " · " + x.tenKhach, `<p class="ghichu">${esc(x.d.san_pham || "")}</p>
+      <h3>Giá bán</h3><div class="luoi">${oTien("fGia", "Giá bán một cái", x.gia)}<label>Giá này<select id="fVat"><option value="">Chưa rõ thuế</option><option value="chua_gom">Chưa gồm thuế</option><option value="da_gom">Đã gồm thuế</option></select></label>${o("fSl", "Số cái giao thật (đơn đặt " + (x.d.so_luong ?? "?") + ")", x.d.so_giao, "number", 'min="0"')}</div><p><button class="nut nho" id="luuGia">Lưu giá và số giao</button></p>
+      <h3>Hoá đơn</h3><div class="luoi"><label class="hang" style="display:flex"><input type="checkbox" id="fHd"${x.d.da_xuat_hd ? " checked" : ""}> Đã xuất hoá đơn</label>${o("fSoHd", "Số hoá đơn", x.d.so_hoa_don)}${o("fNgayHd", "Ngày hoá đơn", x.d.ngay_hoa_don, "date")}</div><p><button class="nut nho" id="luuHd">Lưu hoá đơn</button></p>
+      <h3>Tiền khách trả ${x.tong != null ? "· tổng " + tien(x.tong) + ", đã thu " + tien(x.daThu) : ""}</h3><ul class="bao-ds">${x.phieuThu.map((t) => `<li>${ngayVN(t.ngay)} · ${tien(t.so_tien)} ${esc(t.ghi_chu || "")} <button class="nut phu nho" data-xoathu="${t.id}">Xoá</button></li>`).join("") || `<li class="ghichu">${x.d.da_thu_du ? "Đã tick tiền về đủ trên bảng đơn." : "Chưa ghi khoản nào."}</li>`}</ul>
+      <div class="luoi">${oTien("fThu", "Số tiền", x.con > 0 ? x.con : "")}${o("fNgayThu", "Ngày nhận", homNay(), "date")}${o("fGcThu", "Ghi chú", "", "text", 'placeholder="VD: chuyển khoản, cọc"')}</div><p><button class="nut nho" id="luuThu">Ghi tiền khách trả</button></p>`);
+    $("fVat").value = x.vat;
+    $("luuGia").onclick = () => lam(async () => {
+      const g = docTien("fGia"), sl = doc("fSl") === "" ? null : +doc("fSl");
+      if (g !== x.gia || $("fVat").value !== x.vat) await db.gia(id, g, $("fVat").value);
+      if (sl !== (x.d.so_giao ?? null)) await db.sua("don_hang", id, { so_giao: sl });
+    }, "Đã lưu giá", lai);
+    $("luuHd").onclick = () => lam(() => db.sua("don_hang", id, { da_xuat_hd: $("fHd").checked, so_hoa_don: doc("fSoHd") || null, ngay_hoa_don: doc("fNgayHd") || null }), "Đã lưu hoá đơn", lai);
+    $("fSoHd").oninput = () => { if (doc("fSoHd")) $("fHd").checked = true; };
+    $("luuThu").onclick = () => lam(async () => { const t = docTien("fThu"); if (!(t > 0)) throw new Error("Nhập số tiền khách trả."); await thu(x, t, doc("fNgayThu") || homNay(), doc("fGcThu")); }, "Đã ghi tiền khách trả", lai);
+    $("hop").querySelectorAll("[data-xoathu]").forEach((b) => b.onclick = () => { if (confirm("Xoá khoản thu này? Đơn sẽ tính lại là còn nợ.")) lam(async () => {
+      await db.xoa("thu_tien", x.phieuThu.find((t) => String(t.id) === b.dataset.xoathu).id); if (x.d.da_thu_du) await db.sua("don_hang", id, { da_thu_du: false }); }, "Đã xoá khoản thu", lai); });
+  }
+  const oDanhBa = (k, laNcc) => `<div class="luoi">${o("bTen", laNcc ? "Tên nhà cung cấp" : "Tên khách", k.ten)}${o("bMa", "Mã", k.ma)}${o("bKhac", "Tên khác hay ghi trên phiếu (cách nhau dấu phẩy)", (k.ten_khac || []).join(", "))}${laNcc ? o("bHang", "Bán cho mình cái gì", k.mat_hang) : ""}${o("bSdt", "Điện thoại", k.sdt)}${o("bMst", "Mã số thuế", k.mst)}${o("bDc", "Địa chỉ", k.dia_chi)}${oTien("bNo", laNcc ? "Mình còn nợ họ lúc bắt đầu" : "Khách còn nợ lúc bắt đầu", k.no_dau_ky)}${o("bNgay", "Tính nợ đó tới ngày", k.ngay_dau_ky, "date")}${o("bHan", "Hạn trả (ngày)", k.id ? k.han_no_ngay : laNcc ? "" : 15, "number", 'min="0"')}</div><p class="ghichu">${laNcc ? "Phiếu nhập" : "Đơn giao"} trước ngày này coi như đã nằm trong số nợ lúc bắt đầu, app không cộng thêm lần nữa.</p><p><button class="nut nho" id="luuDb">Lưu thông tin</button></p>`;
+  function docDanhBa(laNcc) {
+    const r = { ten: doc("bTen"), ma: doc("bMa") || null, ten_khac: doc("bKhac").split(",").map((s) => s.trim()).filter(Boolean), sdt: doc("bSdt") || null, mst: doc("bMst") || null, dia_chi: doc("bDc") || null, no_dau_ky: docTien("bNo"), ngay_dau_ky: doc("bNgay") || null, han_no_ngay: doc("bHan") === "" ? (laNcc ? null : 15) : +doc("bHan") };
+    if (laNcc) r.mat_hang = doc("bHang") || null;
+    if (!r.ten) throw new Error("Nhập tên."); if (r.no_dau_ky && !r.ngay_dau_ky) throw new Error("Có nợ lúc bắt đầu thì chọn thêm ngày tính nợ.");
+    return r;
+  }
+  function moKhach(kh) {
+    const r = C.theoKhach(S, D, "2000-01-01", "2999-12-31").find((x) => x.khoa === kh) || {}, k = r.khach || { ten: r.ten || "" }, tra = S.thu.filter((t) => k.id && t.khach_id === k.id);
+    mo(k.ten || "Thêm khách", oDanhBa(k, false) + (k.id ? `<h3>Khách trả nợ cũ</h3><ul class="bao-ds">${tra.map((t) => `<li>${ngayVN(t.ngay)} · ${tien(t.so_tien)} <button class="nut phu nho" data-xoathu="${t.id}">Xoá</button></li>`).join("") || '<li class="ghichu">Chưa ghi khoản nào. Tiền trả cho đơn trên app thì ghi trong đơn đó.</li>'}</ul><div class="luoi">${oTien("fThu", "Số tiền trả nợ cũ", "")}${o("fNgayThu", "Ngày nhận", homNay(), "date")}</div><p><button class="nut nho" id="luuThu">Ghi tiền khách trả</button></p>` : ""));
+    $("luuDb").onclick = () => lam(async () => { const v = docDanhBa(false); await (k.id ? db.sua("khach_hang", k.id, v) : db.them("khach_hang", v)); }, "Đã lưu khách");
+    if (k.id) $("luuThu").onclick = () => lam(async () => { const t = docTien("fThu"); if (!(t > 0)) throw new Error("Nhập số tiền."); await db.them("thu_tien", { khach_id: k.id, so_tien: t, ngay: doc("fNgayThu") || homNay() }); }, "Đã ghi tiền khách trả", () => moKhach(kh));
+    $("hop").querySelectorAll("[data-xoathu]").forEach((b) => b.onclick = () => { if (confirm("Xoá khoản thu này?")) lam(() => db.xoa("thu_tien", tra.find((t) => String(t.id) === b.dataset.xoathu).id), "Đã xoá khoản thu", () => moKhach(kh)); });
+  }
+  function moNCC(id) {
+    const r = N.ds.find((x) => String(x.ncc.id) === id), k = r ? r.ncc : {}, lai = () => moNCC(id);
+    mo(k.ten || "Thêm nhà cung cấp", (r ? `<p>Còn nợ <b>${tien(r.no)}</b></p>` : "") + oDanhBa(k, true) + (r ? `<h3>Mua và trả</h3><ul class="bao-ds">${r.dong.map((t) => `<li>${ngayVN(t.ngay)} · ${t.loai === "tra" ? "Trả" : "Mua"} ${tien(t.so_tien)}${t.so_hoa_don ? " · hoá đơn " + esc(t.so_hoa_don) : ""} ${esc(t.ghi_chu || "")} ${t.id ? `<button class="nut phu nho" data-xoaso="${t.id}">Xoá</button>` : ""}</li>`).join("") || '<li class="ghichu">Chưa có khoản nào.</li>'}</ul><div class="luoi"><label>Loại<select id="fLoai"><option value="tra">Mình trả tiền</option><option value="mua">Mua không qua kho</option></select></label>${oTien("fTien", "Số tiền (gồm thuế)", "")}${o("fNgay", "Ngày", homNay(), "date")}${o("fHdM", "Số hoá đơn", "")}${o("fGc", "Ghi chú", "")}</div><p><button class="nut nho" id="luuSo">Ghi vào sổ</button></p>` : ""));
+    $("luuDb").onclick = () => lam(async () => { const v = docDanhBa(true); await (r ? db.sua("nha_cung_cap", k.id, v) : db.them("nha_cung_cap", v)); }, "Đã lưu nhà cung cấp");
+    if (r) $("luuSo").onclick = () => lam(async () => { const t = docTien("fTien"); if (!(t > 0)) throw new Error("Nhập số tiền."); await db.them("so_ncc", { ncc_id: k.id, loai: $("fLoai").value, so_tien: t, ngay: doc("fNgay") || homNay(), so_hoa_don: doc("fHdM") || null, ghi_chu: doc("fGc") || null }); }, "Đã ghi vào sổ", lai);
+    $("hop").querySelectorAll("[data-xoaso]").forEach((b) => b.onclick = () => { if (confirm("Xoá khoản này khỏi sổ?")) lam(() => db.xoa("so_ncc", r.dong.find((t) => String(t.id) === b.dataset.xoaso).id), "Đã xoá", lai); });
+  }
+  $("hop").addEventListener("click", (e) => { if (e.target.closest("[data-dong]")) $("hop").close(); });
+  $("hop").addEventListener("input", (e) => { const t = e.target; if (t.dataset.tien != null) { const am = /^\s*-/.test(t.value), s = t.value.replace(/\D/g, ""); t.value = (am ? "-" : "") + (s ? Number(s).toLocaleString("vi-VN") : ""); } });
+  $("tab").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (!b) return; tab = b.dataset.tab; history.replaceState(null, "", location.search + "#" + tab); ve(); });
+  $("than").addEventListener("click", (e) => { const b = e.target.closest("[data-don],[data-khach],[data-ncc]"); if (!b) return; if (b.dataset.don) moDon(b.dataset.don); else if (b.dataset.khach != null) moKhach(b.dataset.khach); else moNCC(b.dataset.ncc); });
+  $("than").addEventListener("change", async (e) => { const t = e.target; if (!t.dataset.hd) return; t.disabled = true; const co = t.checked;
+    if (!co && !confirm("Bỏ dấu đã xuất hoá đơn? Số và ngày hoá đơn sẽ bị xoá.")) { t.checked = true; t.disabled = false; return; }
+    try { await db.sua("don_hang", t.dataset.hd, { da_xuat_hd: co }); bao(co ? "Đã đánh dấu có hoá đơn" : "Đã bỏ dấu hoá đơn"); } catch (er) { bao(er.message); } await tai(); });
+  $("nutTai").onclick = tai;
+  (async () => {
+    $("thanhThu").classList.toggle("an", !THU);
+    let t = null; try { t = await db.toi(); } catch (e) { t = null; }
+    if (!t || t.trang_thai !== "dang_lam") { location.href = "/"; return; }
+    $("toi").textContent = t.ho_ten;
+    let duoc = false; try { duoc = await db.duoc(); } catch (e) { $("than").innerHTML = "<p>Chưa kiểm được quyền xem, bấm Tải lại trang giúp em.</p>"; return; }
+    if (!duoc) { $("than").innerHTML = "<p>Trang này chỉ Giám đốc, Quản lý và Kế toán xem được.</p>"; return; }
+    await tai();
+  })();
+})();
+</script>
+</body>
+</html>
