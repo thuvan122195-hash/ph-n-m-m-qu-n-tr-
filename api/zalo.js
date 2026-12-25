@@ -47,10 +47,12 @@ const layNhap = async (zaloId) => (await db("zalo_tin?select=id,noi_dung&loai=eq
 
 const gonMa = (s) => String(s || "").replace(/[^\p{L}\p{N}]/gu, "").toUpperCase();
 
+const COT_DON = "id,ma_don,ten_khach,san_pham,so_luong,han_giao,don_gia_gia_cong,ghi_chu,chang,khoa_ky_thuat,khoa_vai,khoa_rap";
+
 async function donTrung(d) {
   const ma = gonMa(d.ma_hang);
   if (!ma) return [];
-  const r = await db("don_hang?select=id,ma_don,ten_khach,san_pham,so_luong,han_giao,don_gia_gia_cong,ghi_chu&hoan_tat=eq.false&san_pham=ilike." + e("*" + d.ma_hang.replace(/[^\p{L}\p{N}]/gu, "*") + "*") + "&order=ma_don&limit=20");
+  const r = await db("don_hang?select=" + COT_DON + "&hoan_tat=eq.false&san_pham=ilike." + e("*" + d.ma_hang.replace(/[^\p{L}\p{N}]/gu, "*") + "*") + "&order=ma_don&limit=20");
   // TPDAM15 không phải TPDAM150: sau mã không được còn chữ số.
   return r.filter((x) => { const s = gonMa(x.san_pham), i = s.indexOf(ma); return i >= 0 && !/\d/.test(s[i + ma.length] || ""); });
 }
@@ -68,18 +70,36 @@ function gomMau(d) {
   return [...m].map(([mau, s]) => (mau || "Chưa rõ màu") + ": " + s.join(" · "));
 }
 
-async function tomTat(ds) {
+function thieuGi(d) {
+  if (d.bo_sung_ma_don) return [];
+  const t = [];
+  if (!d.ten_khach) t.push("tên khách");
+  if (!d.ma_hang && !d.ten_sp) t.push("mã hàng / tên sản phẩm");
+  if (!soLuong(d)) t.push("số lượng");
+  if (!laNgay(d.ngay_giao)) t.push("ngày giao");
+  if (!d.gia_ban) t.push("giá bán");
+  if (d.phieu_dau_vao && !d.loai_don) t.push("loại đơn (VAN-SILK mua vải hay khách đưa vải)");
+  return t;
+}
+
+const lechTong = (d) => { const c = d.chi_tiet.reduce((t, x) => t + x.so_luong, 0); return c && d.tong_so_luong && c !== d.tong_so_luong ? c : 0; };
+
+// Phiếu đầu vào điền đủ, rõ, không nghi trùng → lên đơn luôn, không hỏi lại.
+async function lenLuonDuoc(ds) {
+  for (const d of ds) {
+    if (!d.phieu_dau_vao || thieuGi(d).length || lechTong(d) || d.cho_chua_chac.length) return false;
+    if (d.bo_sung_ma_don) { if (ds.length > 1) return false; continue; }
+    const giong = (await donTrung(d)).filter((x) => x.so_luong === soLuong(d));
+    if (giong.length) return false; // có thể gửi nhầm một phiếu hai lần
+  }
+  return true;
+}
+
+async function tomTat(ds, daGhi) {
   const khoi = [];
   for (let i = 0; i < ds.length; i++) {
-    const d = ds[i], thieu = [];
-    if (!d.ten_khach) thieu.push("tên khách");
-    if (!d.ma_hang && !d.ten_sp) thieu.push("mã hàng / tên sản phẩm");
-    if (!soLuong(d)) thieu.push("số lượng");
-    if (!laNgay(d.ngay_giao)) thieu.push("ngày giao");
-    if (!d.gia_ban) thieu.push("giá bán");
-    const cong = d.chi_tiet.reduce((t, c) => t + c.so_luong, 0);
-    const lech = cong && d.tong_so_luong && cong !== d.tong_so_luong;
-    const trung = await donTrung(d);
+    const d = ds[i], thieu = thieuGi(d), cong = lechTong(d);
+    const trung = daGhi || d.bo_sung_ma_don ? [] : await donTrung(d);
     khoi.push([
       (ds.length > 1 ? "ĐƠN " + (i + 1) + ": " : "ĐƠN: ") + [d.ma_hang, d.ten_sp].filter(Boolean).join(" · "),
       d.ten_khach && "Khách: " + d.ten_khach,
@@ -88,19 +108,26 @@ async function tomTat(ds) {
       soLuong(d) && "Tổng: " + soLuong(d) + " cái",
       d.so_cat_thuc_te && "Đã cắt: " + d.so_cat_thuc_te + " cái",
       laNgay(d.ngay_giao) && "Ngày giao: " + ngayVN(d.ngay_giao),
-      d.gia_ban && "Giá bán: " + tien(d.gia_ban),
+      d.bo_sung_ma_don && "Bổ sung cho đơn: " + d.bo_sung_ma_don,
+      d.loai_don && "Loại đơn: " + (d.loai_don === "khach_dua_vai" ? "khách đưa vải" : "VAN-SILK mua vải"),
+      d.gia_ban && "Giá bán: " + tien(d.gia_ban) + ({ chua_gom: " (chưa VAT)", da_gom: " (đã gồm VAT)" }[d.vat] || ""),
+      (d.coc_phan_tram || d.coc_tien) && "Khách cọc: " + [d.coc_phan_tram && d.coc_phan_tram + "%", d.coc_tien && tien(d.coc_tien)].filter(Boolean).join(" · "),
       d.gia_san_xuat && "Giá sản xuất: " + tien(d.gia_san_xuat),
       d.gia_cong && "Công may: " + tien(d.gia_cong) + "/cái",
-      d.ve_tinh && "Vệ tinh: " + d.ve_tinh,
+      d.ve_tinh && !(d.giao || []).length && "Vệ tinh: " + d.ve_tinh,
+      ...(d.giao || []).map((g) => "Giao may: " + g.ve_tinh + " · " + g.so_luong + " cái" + (g.gia_cong ? " · công " + tien(g.gia_cong) : "") + (laNgay(g.ngay_giao) ? " · giao " + ngayVN(g.ngay_giao) : "") + (laNgay(g.ngay_tra) ? " · hẹn trả " + ngayVN(g.ngay_tra) : "")),
       ...dongDinhMuc(d),
+      d.ti_le_loi && "Tỉ lệ lỗi cho phép: " + d.ti_le_loi + "%",
       d.tieu_chuan && "Tiêu chuẩn: " + d.tieu_chuan,
       d.luu_y && "Lưu ý: " + d.luu_y,
       thieu.length && "⚠ Còn thiếu: " + thieu.join(", "),
-      lech && "⚠ Cộng màu × size ra " + cong + " cái, khác tổng " + d.tong_so_luong + " cái.",
+      cong && "⚠ Cộng màu × size ra " + cong + " cái, khác tổng " + d.tong_so_luong + " cái.",
       ...d.cho_chua_chac.map((x) => "⚠ Xem lại: " + x),
       trung.length && "⚠ Mã hàng này đã có trên bảng: " + trung.map((t) => t.ma_don + " (" + (t.so_luong || "?") + " cái)").join(", ") + ".\n→ Phiếu này của đơn đã có: nhắn \"gộp" + (trung.length > 1 ? " " + trung[0].ma_don : "") + "\"" + (trung.length > 1 ? " (chọn đúng mã đơn)" : "") + ".\n→ Là đơn MỚI: nhắn \"đúng\".",
     ].filter(Boolean).join("\n"));
   }
+  if (daGhi) return khoi.join("\n\n");
+  if (ds.every((d) => d.phieu_dau_vao)) return "Bot đọc được:\n\n" + khoi.join("\n\n") + "\n\nCHƯA lên đơn vì còn dòng ⚠. Nhắn một tin trả lời các dòng đó là bot lên đơn luôn.\nMọi thứ đã đúng thì nhắn \"" + (ds[0].bo_sung_ma_don ? "gộp" : "đúng") + "\". Bỏ thì nhắn \"huỷ\".";
   return "Bot đọc được:\n\n" + khoi.join("\n\n") + "\n\nNhắn \"đúng\" để ghi vào bảng đơn.\nSai hoặc thiếu thì nhắn chỗ cần sửa (VD: tổng 120 cái, giao 15/1).\nNhắn \"huỷ\" để bỏ.";
 }
 
@@ -120,12 +147,17 @@ async function xuLyDoc(nguoi, anhIds, anh, chuGui) {
     if (kq.loai === "phieu_khac") return traLoi(chatId, "Bot nhận ra đây là " + (kq.ten_loai || "phiếu khác") + " và đã lưu lại. Hiện bot mới ghi sổ được ĐƠN HÀNG, loại phiếu này chưa tự ghi." + con);
     return traLoi(chatId, "Bot chưa thấy đơn hàng trong tin này. Gửi ảnh phiếu triển khai / thẻ đơn chụp thẳng, đủ 4 góc, hoặc gõ: mã hàng, khách, màu, size, số lượng, ngày giao." + con);
   }
+  if (cu && cu.some((d) => d.phieu_dau_vao)) kq.don.forEach((d) => { d.phieu_dau_vao = true; });
   const noi_dung = JSON.stringify(kq.don);
   if (nhap) {
     const r = await patch("zalo_tin?id=eq." + nhap.id + "&loai=eq.don_nhap", { noi_dung, tao_luc: new Date().toISOString() });
     if (!r.length) return traLoi(chatId, "Đơn trước vừa được ghi hoặc huỷ nên phần bổ sung này chưa ghi vào đâu. Gửi lại giúp bot nhé.");
   } else {
     await db("zalo_tin", { method: "POST", body: { zalo_id: zaloId, ma_nv: ma, loai: "don_nhap", noi_dung } });
+  }
+  if (await lenLuonDuoc(kq.don)) {
+    const moi = await layNhap(zaloId);
+    if (moi) return kq.don[0].bo_sung_ma_don ? gopDon(nguoi, moi, null) : ghiDon(nguoi, moi);
   }
   await traLoi(chatId, await tomTat(kq.don));
 }
@@ -147,8 +179,47 @@ async function luuPhieu(donId, d, ma) {
   if (d.chi_tiet.length) row.chi_tiet = d.chi_tiet;
   if (Array.isArray(d.dinh_muc) && d.dinh_muc.length) row.dinh_muc = d.dinh_muc;
   if (d.tieu_chuan) row.tieu_chuan = d.tieu_chuan;
+  const tt = {};
+  for (const k of ["loai_don", "vat", "coc_phan_tram", "coc_tien", "ti_le_loi"]) if (d[k]) tt[k] = d[k];
+  for (const k of ["sdt", "ma_so_thue", "dia_chi"]) if (d.khach_moi && d.khach_moi[k]) tt[k] = d.khach_moi[k];
+  if (Object.keys(tt).length) {
+    const [cu] = await db("don_phieu?select=thong_tin&don_id=eq." + donId).catch(() => []);
+    row.thong_tin = Object.assign({}, cu && cu.thong_tin, tt);
+  }
   try { await db("don_phieu?on_conflict=don_id", { method: "POST", body: row, headers: { Prefer: "resolution=merge-duplicates" } }); return ""; }
   catch (err) { console.error("LUU PHIEU LOI", err.message); return " (chưa lưu được giá và định mức, báo người quản lý)"; }
+}
+
+// Mục 5 của phiếu: có đủ vệ tinh, số cái, tiền công, ngày giao đi thì ghi sổ giao may. Thiếu thì báo, không đoán.
+async function luuGiao(donId, d, ma, gioiHan) {
+  const ds = d.giao || [], bao = [];
+  if (!ds.length) return bao;
+  const vt = await db("ve_tinh?select=id,ma,ten,ghi_chu&dang_lam=eq.true");
+  const daCo = await db("giao_may?select=ve_tinh_id,so_luong_giao&don_id=eq." + donId);
+  const gon = (s) => boDau(s).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  let tong = daCo.reduce((t, x) => t + x.so_luong_giao, 0);
+  for (const g of ds) {
+    const m = gon(g.ve_tinh).match(/\bxm ?(\d+)\b/), ten = gon(g.ve_tinh).replace(/\bxm ?\d+\b/, "").trim();
+    const khop = m ? vt.filter((v) => gon(v.ma) === "xm" + m[1]) : ten ? vt.filter((v) => (" " + gon(v.ten) + " " + gon(v.ghi_chu) + " ").includes(" " + ten + " ")) : [];
+    const nhan = "Giao " + (g.ve_tinh || "vệ tinh ?") + ": ", sl = Math.round(g.so_luong), gia = Math.round(g.gia_cong || d.gia_cong || 0);
+    if (khop.length !== 1) { bao.push("⚠ " + nhan + (khop.length ? "có nhiều vệ tinh trùng tên, ghi rõ mã XM" : "không có trong danh sách vệ tinh") + ", chưa ghi sổ giao."); continue; }
+    const thieu = [!(sl > 0) && "số cái", !gia && "tiền công", !laNgay(g.ngay_giao) && "ngày giao đi"].filter(Boolean);
+    if (thieu.length) { bao.push("⚠ " + nhan + "thiếu " + thieu.join(", ") + ", chưa ghi sổ giao."); continue; }
+    if (daCo.some((x) => x.ve_tinh_id === khop[0].id && x.so_luong_giao === sl)) { bao.push(nhan + "đã có trong sổ từ trước, không ghi thêm."); continue; }
+    if (gioiHan && tong + sl > gioiHan) { bao.push("⚠ " + nhan + "tổng giao " + (tong + sl) + " cái nhiều hơn " + gioiHan + " cái của đơn, chưa ghi sổ giao."); continue; }
+    try {
+      await db("giao_may", { method: "POST", body: { don_id: donId, ve_tinh_id: khop[0].id, so_luong_giao: sl, don_gia: gia, ngay_giao: g.ngay_giao, han_tra: laNgay(g.ngay_tra) ? g.ngay_tra : null, ghi_chu: "Bot Zalo · " + ma } });
+      tong += sl; d.da_giao = true;
+      bao.push("Đã ghi giao " + khop[0].ma + " " + khop[0].ten + " " + sl + " cái × " + tien(gia) + ".");
+    } catch (err) { console.error("LUU GIAO LOI", err.message); bao.push("⚠ " + nhan + "lỗi khi ghi sổ giao, báo người quản lý."); }
+  }
+  return bao;
+}
+
+// Chặng trên bảng theo mục 4: đủ 3 khoá → Lên đơn SX, đã cắt → Đã cắt, đã giao vệ tinh → Đang may.
+function changTheoPhieu(d, x = {}) {
+  if (!((d.khoa_ky_thuat || x.khoa_ky_thuat) && (d.khoa_vai || x.khoa_vai) && (d.khoa_rap || x.khoa_rap))) return 1;
+  return d.da_giao ? 7 : d.so_cat_thuc_te ? 6 : 5;
 }
 
 async function gopDon(nguoi, nhap, maChon) {
@@ -157,8 +228,11 @@ async function gopDon(nguoi, nhap, maChon) {
   if (maChon && ds.length > 1) return traLoi(chatId, "Đang có " + ds.length + " đơn chờ nên không gộp chung vào một mã được. Nhắn \"gộp\" để từng phiếu vào đúng đơn của nó.");
   const cap = [];
   for (const d of ds) {
-    const t = await donTrung(d);
-    const chon = maChon ? t.filter((x) => x.ma_don === maChon) : t;
+    const maGhi = maChon || (d.bo_sung_ma_don || "").toUpperCase().replace(/\s/g, "");
+    const t = maGhi && d.phieu_dau_vao ? await db("don_hang?select=" + COT_DON + "&hoan_tat=eq.false&ma_don=eq." + e(maGhi)) : await donTrung(d);
+    if (!t.length && maGhi && d.phieu_dau_vao) return traLoi(chatId, "Không thấy đơn " + maGhi + " đang chạy trên bảng. Nhắn lại mã đơn đúng, VD: gộp DH261224-01");
+    const chon = maGhi ? t.filter((x) => x.ma_don === maGhi) : t;
+    if (chon.length === 1 && d.ma_hang && !gonMa(chon[0].san_pham).includes(gonMa(d.ma_hang))) return traLoi(chatId, "Phiếu ghi mã hàng " + d.ma_hang + " nhưng đơn " + chon[0].ma_don + " là " + chon[0].san_pham + ". Kiểm lại mã đơn rồi nhắn: gộp DH…");
     if (chon.length !== 1) return traLoi(chatId, !t.length ? "Không thấy đơn " + (d.ma_hang || "này") + " trên bảng để gộp. Nhắn \"đúng\" để tạo đơn mới."
       : "Mã " + d.ma_hang + " đang có: " + t.map((x) => x.ma_don + " (" + x.ten_khach + ", " + (x.so_luong || "?") + " cái)").join("; ") + ".\nNhắn rõ mã đơn, VD: gộp " + t[0].ma_don);
     cap.push([d, chon[0]]);
@@ -178,8 +252,12 @@ async function gopDon(nguoi, nhap, maChon) {
       if (x.don_gia_gia_cong && d.gia_cong && x.don_gia_gia_cong !== Math.round(d.gia_cong)) lech.push("công may: bảng " + tien(x.don_gia_gia_cong) + ", phiếu " + tien(d.gia_cong));
       const ghi = [d.luu_y && "Lưu ý: " + d.luu_y, d.so_cat_thuc_te && "Đã cắt: " + d.so_cat_thuc_te + " cái"].filter(Boolean).filter((g) => !String(x.ghi_chu || "").includes(g));
       if (ghi.length) them.ghi_chu = [x.ghi_chu, ...ghi].filter(Boolean).join("\n");
+      const giao = await luuGiao(x.id, d, ma, d.so_cat_thuc_te || x.so_luong || sl);
+      for (const k of ["khoa_ky_thuat", "khoa_vai", "khoa_rap"]) if (d[k] && !x[k]) them[k] = true;
+      const chang = changTheoPhieu(d, x);
+      if (chang > x.chang) them.chang = chang;
       if (Object.keys(them).length) await patch("don_hang?id=eq." + x.id, them);
-      const loiPhieu = await luuPhieu(x.id, d, ma);
+      const loiPhieu = await luuPhieu(x.id, d, ma) + giao.map((g) => "\n" + g).join("");
       d.ma_don = x.ma_don;
       xong.push(x.ma_don + " · " + x.ten_khach + loiPhieu + (lech.length ? "\n⚠ Lệch, bot GIỮ số trên bảng: " + lech.join("; ") : ""));
     }
@@ -198,7 +276,8 @@ async function ghiMotDon(d, ma) {
     d.ve_tinh && "Vệ tinh: " + d.ve_tinh, d.luu_y && "Lưu ý: " + d.luu_y, "Bot Zalo ghi · " + ma,
   ].filter(Boolean).join("\n");
   const row = {
-    ten_khach: d.ten_khach, san_pham: [d.ma_hang, d.ten_sp].filter(Boolean).join(" · ") || null, so_luong: soLuong(d), chang: 1,
+    ten_khach: d.ten_khach, san_pham: [d.ma_hang, d.ten_sp].filter(Boolean).join(" · ") || null, so_luong: soLuong(d), chang: changTheoPhieu(d),
+    khoa_ky_thuat: !!d.khoa_ky_thuat, khoa_vai: !!d.khoa_vai, khoa_rap: !!d.khoa_rap,
     han_giao: laNgay(d.ngay_giao) ? d.ngay_giao : null, don_gia_gia_cong: d.gia_cong ? Math.round(d.gia_cong) : null, ghi_chu: ghiChu,
   };
   for (let lan = 0; ; lan++) {
@@ -217,7 +296,9 @@ async function ghiDon(nguoi, nhap) {
   if (!giu.length) return;
   const xong = [];
   try {
-    for (const d of ds) { const m = await ghiMotDon(d, ma); d.ma_don = m.ma_don; const loiPhieu = await luuPhieu(m.id, d, ma); xong.push(m.ma_don + " · " + [d.ma_hang, d.ten_khach].filter(Boolean).join(" · ") + loiPhieu); }
+    for (const d of ds) { const m = await ghiMotDon(d, ma); d.ma_don = m.ma_don; const loiPhieu = await luuPhieu(m.id, d, ma) + (await luuGiao(m.id, d, ma, d.so_cat_thuc_te || soLuong(d))).map((g) => "\n" + g).join("");
+      if (changTheoPhieu(d) === 7) await patch("don_hang?id=eq." + m.id, { chang: 7 });
+      xong.push(m.ma_don + " · " + [d.ma_hang, d.ten_khach].filter(Boolean).join(" · ") + loiPhieu); }
   } catch (err) {
     const con = ds.filter((d) => !d.ma_don);
     await patch("zalo_tin?id=eq." + nhap.id, { loai: "don_nhap", noi_dung: JSON.stringify(con) });
@@ -225,7 +306,22 @@ async function ghiDon(nguoi, nhap) {
     throw err;
   }
   await patch("zalo_tin?id=eq." + nhap.id, { loai: "don_da_ghi", noi_dung: JSON.stringify(ds) });
-  await traLoi(chatId, "Đã ghi vào bảng đơn, cột Nhận đơn:\n" + xong.join("\n") + "\nXem ở trang Bảng đơn hàng.");
+  const tuDong = ds.every((d) => d.phieu_dau_vao);
+  await traLoi(chatId, "ĐÃ LÊN ĐƠN:\n" + xong.join("\n") + (tuDong ? "\n\n" + await tomTat(ds, true) : "") + "\n\nXem ở trang Bảng đơn hàng. Lên nhầm thì nhắn: huỷ " + ds[0].ma_don);
+}
+
+// "huỷ DH…": chỉ gỡ đơn do chính người này lên qua bot trong 24 giờ và chưa có QC. Bản đọc vẫn còn trong nhật ký bot.
+async function huyDon(nguoi, maDon) {
+  const { chatId, zaloId } = nguoi;
+  const log = await db("zalo_tin?select=noi_dung&loai=eq.don_da_ghi&zalo_id=eq." + e(zaloId) + "&tao_luc=gte." + e(truoc(24 * 60)));
+  const [x] = await db("don_hang?select=id,ma_don,ten_khach,san_pham,ghi_chu,tao_luc&ma_don=eq." + e(maDon));
+  if (!x) return traLoi(chatId, "Không thấy đơn " + maDon + " trên bảng.");
+  const cuaBot = String(x.ghi_chu || "").includes("Bot Zalo ghi · " + nguoi.ma) && x.tao_luc >= truoc(24 * 60) && log.some((l) => l.noi_dung.includes('"' + maDon + '"'));
+  if (!cuaBot) return traLoi(chatId, "Đơn " + maDon + " không phải đơn bạn vừa lên qua bot trong 24 giờ nên bot không tự huỷ. Báo Quản lý xử lý trên bảng đơn.");
+  const giao = await db("giao_may?select=so_luong_tra,da_thanh_toan&don_id=eq." + x.id);
+  if (giao.some((g) => g.so_luong_tra > 0 || g.da_thanh_toan)) return traLoi(chatId, "Đơn " + maDon + " đã có QC hoặc đã trả tiền công nên không huỷ được.");
+  await db("don_hang?id=eq." + x.id, { method: "DELETE" });
+  await traLoi(chatId, "Đã huỷ đơn " + maDon + " · " + [x.san_pham, x.ten_khach].filter(Boolean).join(" · ") + ". Gửi lại phiếu đúng để lên đơn mới.");
 }
 
 async function xuLy(body) {
@@ -265,6 +361,8 @@ async function xuLy(body) {
       const nhap = await layNhap(zaloId);
       return nhap ? await ghiDon(nguoi, nhap) : await traLoi(chatId, "Không có đơn nào đang chờ ghi. Gửi ảnh đơn vào đây nhé.");
     }
+    const h = !coAnh && lenh.match(/^huy\s+(?:don\s+)?(dh[0-9-]+)$/);
+    if (h) return await huyDon(nguoi, h[1].toUpperCase());
     const g = !coAnh && lenh.match(/^gop(?:\s+(?:vao\s+)?(?:don\s+)?(dh[0-9-]+))?$/);
     if (g) {
       const nhap = await layNhap(zaloId);

@@ -1,7 +1,7 @@
 // Nối Bot VANSILK vào địa chỉ web này (chạy 1 lần, chạy lại không sao). Không trả mã khoá ra ngoài.
 const { goi, webhookSecret } = require("./_zalo");
 const { db } = require("./_db");
-const { kiemAI } = require("./_doc-don");
+const { kiemAI, docDon, MA_BAN } = require("./_doc-don");
 
 module.exports = async (req, res) => {
   try {
@@ -31,6 +31,20 @@ module.exports = async (req, res) => {
       ai.khuon_don = await kiemAI();
       ai.goi_thu = r.ok ? "được" : "lỗi " + r.status;
     }
+    // Đọc thử phiếu mẫu dữ liệu giả bằng AI thật: mỗi bản lời dặn chỉ chạy 1 lần rồi nhớ kết quả (không tốn tiền khi mở lại trang).
+    let doc_thu = null;
+    if (ak && sk) {
+      const [cu] = await db("zalo_tin?select=noi_dung&loai=eq.kiem_doc&zalo_id=eq." + MA_BAN + "&order=id.desc&limit=1");
+      if (cu) doc_thu = JSON.parse(cu.noi_dung);
+      else {
+        const [giu] = await db("zalo_tin", { method: "POST", headers: { Prefer: "return=representation" }, body: { zalo_id: MA_BAN, loai: "kiem_doc", noi_dung: '"đang đọc"' } });
+        const luc = Date.now();
+        try { doc_thu = { giay: 0, kq: await docDon({ anh: ["https://ph-n-m-m-qu-n-tr-van-db91.vercel.app/mau/phieu-dau-vao-dien-thu.png"], homNay: "2026-12-25" }) }; }
+        catch (err) { doc_thu = { loi: err.message }; }
+        doc_thu.giay = Math.round((Date.now() - luc) / 1000);
+        await db("zalo_tin?id=eq." + giu.id, { method: "PATCH", body: { noi_dung: JSON.stringify(doc_thu) } });
+      }
+    }
     // Đếm tin bot nhận 3 ngày qua theo loại (chỉ số lượng + giờ, không lộ nội dung hay người gửi).
     const tin_3_ngay = {};
     {
@@ -38,6 +52,7 @@ module.exports = async (req, res) => {
       for (const t of ds) { const k = t.loai + (t.ma_nv ? "" : " (chưa đăng ký)"); const o = tin_3_ngay[k] = tin_3_ngay[k] || { so: 0, moi_nhat: t.tao_luc }; o.so++; }
     }
     res.status(200).json({
+      doc_thu,
       tin_3_ngay,
       ai,
       supabase: supa,

@@ -15,3 +15,5 @@ create table if not exists public.don_phieu (
 alter table public.don_phieu enable row level security;
 drop policy if exists "ql xem don_phieu" on public.don_phieu;
 create policy "ql xem don_phieu" on public.don_phieu for select to authenticated using (public.la_quan_ly());
+-- Phiếu đầu vào đơn hàng: loại đơn, VAT, cọc, tỉ lệ lỗi, thông tin khách mới (chỉ Quản lý xem, như cả bảng)
+alter table public.don_phieu add column if not exists thong_tin jsonb;
