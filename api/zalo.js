@@ -4,6 +4,7 @@
 const { goi, webhookSecret } = require("./_zalo");
 const { db } = require("./_db");
 const { docDon } = require("./_doc-don");
+const { truKho, huyPhieu, catThat, tongCai, phieuXuat } = require("./_kho");
 
 const e = encodeURIComponent;
 const boDau = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
@@ -40,6 +41,12 @@ function duocTaoDon(g) {
   if (g.vai_tro === "admin") return true;
   if (cv.includes("kế toán")) return false;
   return g.vai_tro === "quan_ly" || cv.includes("sale") || cv.includes("điều phối");
+}
+
+// Tổ cắt, kho: chỉ được gửi sổ cắt, không lên đơn.
+function duocGuiSoCat(g) {
+  const cv = String(g.chuc_vu || "").normalize("NFC").toLowerCase();
+  return !cv.includes("kế toán") && (cv.includes("cắt") || cv.includes("kho"));
 }
 
 const patch = (path, body) => db(path, { method: "PATCH", body, headers: { Prefer: "return=representation" } });
@@ -140,6 +147,11 @@ async function xuLyDoc(nguoi, anhIds, anh, chuGui) {
     // Phiếu đầu vào của đơn khác thì đứng riêng, không trộn với đơn đang chờ dở. Đơn cũ vẫn chờ phía sau.
     if (cu && anh.length) {
       const rieng = await docDon({ anh, chuGui, nhap: null, homNay: homNay() });
+      if (rieng.loai === "so_cat" && rieng.don.length) {
+        const cungMa = (la) => cu.some((c) => !!c.la_so_cat === la && rieng.don.some((d) => gonMa(c.ma_hang) && gonMa(c.ma_hang) === gonMa(d.ma_hang)));
+        if (cungMa(true)) { kq = rieng; cu = null; } // chụp lại rõ hơn → thay bản sổ cắt đang chờ
+        else if (!cungMa(false)) { kq = rieng; nhap = null; cu = null; }
+      }
       const cungDon = (d) => cu.some((c) => c.phieu_dau_vao && gonMa(c.ma_hang) === gonMa(d.ma_hang) && (c.bo_sung_ma_don || "") === d.bo_sung_ma_don);
       if (rieng.loai === "don_hang" && rieng.don.length && rieng.don.every((d) => d.phieu_dau_vao && !cungDon(d))) { kq = rieng; nhap = null; cu = null; }
     }
@@ -148,7 +160,10 @@ async function xuLyDoc(nguoi, anhIds, anh, chuGui) {
     if (anhIds.length) await patch("zalo_tin?id=in.(" + anhIds.join(",") + ")", { loai: "image" }); // trả ảnh lại để "đọc lại" được
     throw err;
   }
-  if (kq.loai !== "don_hang" || !kq.don.length) {
+  const laCat = kq.don.length > 0 && (kq.loai === "so_cat" || (cu && cu.every((d) => d.la_so_cat) && kq.don.every((d) => catThat(d).length)));
+  if (nguoi.chiCat && !laCat) return traLoi(chatId, "Ghế " + ma + " gửi bot được SỔ CẮT. Bot chưa thấy sổ cắt trong tin này: chụp thẳng, đủ mã hàng, màu, size, số lớp giúp bot.");
+  if (laCat) kq.don.forEach((d) => { d.la_so_cat = true; });
+  if (!laCat && (kq.loai !== "don_hang" || !kq.don.length)) {
     const con = cu ? "\nĐơn đang chờ vẫn còn: nhắn \"đúng\" để ghi hoặc \"huỷ\" để bỏ." : "";
     if (kq.loai === "phieu_khac") return traLoi(chatId, "Bot nhận ra đây là " + (kq.ten_loai || "phiếu khác") + " và đã lưu lại. Hiện bot mới ghi sổ được ĐƠN HÀNG, loại phiếu này chưa tự ghi." + con);
     return traLoi(chatId, "Bot chưa thấy đơn hàng trong tin này. Gửi ảnh phiếu triển khai / thẻ đơn chụp thẳng, đủ 4 góc, hoặc gõ: mã hàng, khách, màu, size, số lượng, ngày giao." + con);
@@ -161,11 +176,53 @@ async function xuLyDoc(nguoi, anhIds, anh, chuGui) {
   } else {
     await db("zalo_tin", { method: "POST", body: { zalo_id: zaloId, ma_nv: ma, loai: "don_nhap", noi_dung } });
   }
+  if (laCat) { const moi = await layNhap(zaloId); return moi && catDon(nguoi, moi, null, false); }
   if (await lenLuonDuoc(kq.don)) {
     const moi = await layNhap(zaloId);
     if (moi) return kq.don[0].bo_sung_ma_don ? gopDon(nguoi, moi, null) : ghiDon(nguoi, moi);
   }
   await traLoi(chatId, await tomTat(kq.don));
+}
+
+// Sổ cắt: tìm đúng đơn rồi trừ kho luôn. Chỉ dừng lại hỏi khi không rõ đơn nào, chữ mờ, hoặc số vô lý.
+async function catDon(nguoi, nhap, maChon, ep) {
+  const { chatId, ma } = nguoi, ds = JSON.parse(nhap.noi_dung), xong = [], con = [];
+  if (maChon && ds.length > 1) return traLoi(chatId, "Đang có " + ds.length + " mã hàng chờ trong sổ cắt. Gửi riêng từng mã giúp bot, kèm chữ mã đơn.");
+  const giu = await patch("zalo_tin?id=eq." + nhap.id + "&loai=eq.don_nhap", { loai: "don_dang_ghi" });
+  if (!giu.length) return;
+  let i = 0;
+  try {
+    for (; i < ds.length; i++) {
+      const d = ds[i], maGhi = maChon || (d.bo_sung_ma_don || "").toUpperCase().replace(/\s/g, ""), dau = "SỔ CẮT " + (d.ma_hang || "chưa rõ mã") + ": ";
+      const dung = (t) => { con.push(d); xong.push("⚠ CHƯA TRỪ KHO · " + dau + t); };
+      if (!catThat(d).length) { dung("chưa đọc được số cái cắt vải chính. Chụp lại rõ hơn, hoặc nhắn VD: " + (d.ma_hang || "TPDAM200") + " đỏ 73 cắt 40 cái, nâu 42 cắt 25 cái."); continue; }
+      const t = maGhi ? await db("don_hang?select=" + COT_DON + "&hoan_tat=eq.false&ma_don=eq." + e(maGhi)) : await donTrung(d);
+      if (!t.length) { dung("không thấy đơn " + (maGhi || "nào có mã này") + " đang chạy trên bảng. Nhắn mã đơn, VD: gộp DH261224-01"); continue; }
+      if (t.length > 1) { dung("đang có " + t.map((x) => x.ma_don + " (" + x.ten_khach + ", " + (x.so_luong || "?") + " cái)").join("; ") + ".\nNhắn rõ đơn nào, VD: gộp " + t[0].ma_don); continue; }
+      if (d.ma_hang && !gonMa(t[0].san_pham).includes(gonMa(d.ma_hang))) { dung("sổ ghi mã " + d.ma_hang + " nhưng đơn " + t[0].ma_don + " là " + t[0].san_pham + ". Nhắn lại mã đơn đúng: gộp DH…"); continue; }
+      if (maGhi) d.bo_sung_ma_don = maGhi;
+      if (d.cho_chua_chac.length && !ep) { dung("đọc được " + tongCai(catThat(d)) + " cái (" + catThat(d).map((c) => c.mau + " " + c.so_cai).join(", ") + ") nhưng chưa chắc:\n- " + d.cho_chua_chac.join("\n- ") + "\nSai thì nhắn số đúng, đúng rồi thì nhắn \"đúng\"."); continue; }
+      const k = await truKho(t[0], d, ma, homNay(), ep);
+      if (k.giu) dung(k.giu.join("; ") + ".\nSai thì nhắn số đúng, đúng thật thì nhắn \"đúng\" là bot trừ.");
+      else xong.push(k.text);
+    }
+  } catch (err) {
+    await patch("zalo_tin?id=eq." + nhap.id, { loai: "don_nhap", noi_dung: JSON.stringify([...con, ...ds.slice(i)]) });
+    if (xong.length) await traLoi(chatId, xong.join("\n\n"));
+    throw err;
+  }
+  await patch("zalo_tin?id=eq." + nhap.id, con.length ? { loai: "don_nhap", noi_dung: JSON.stringify(con) } : { loai: "cat_da_ghi", noi_dung: JSON.stringify(ds) });
+  await traLoi(chatId, xong.join("\n\n"));
+}
+
+// Phiếu có kèm sổ cắt, hoặc vừa bổ sung định mức cho đơn đã có sổ cắt chờ → trừ kho luôn.
+// Đơn lúc này đã ghi xong nên lỗi ở đây chỉ báo, không ném ra kẻo đơn bị ghi hai lần.
+async function truKhoKem(x, d, ma) {
+  if (!catThat(d).length && !(d.dinh_muc || []).length) return "";
+  try {
+    const k = await truKho(x, d, ma, homNay(), false);
+    return k.giu ? "\n⚠ Chưa trừ kho: " + k.giu.join("; ") + ". Kiểm lại rồi gửi riêng ảnh sổ cắt." : k.text ? "\n\n" + k.text : "";
+  } catch (err) { console.error("TRU KHO LOI", err.message); return "\n⚠ Chưa trừ được kho, gửi lại riêng ảnh sổ cắt giúp bot."; }
 }
 
 async function maDonMoi() {
@@ -231,6 +288,7 @@ function changTheoPhieu(d, x = {}) {
 async function gopDon(nguoi, nhap, maChon) {
   const { chatId, ma } = nguoi;
   const ds = JSON.parse(nhap.noi_dung);
+  if (ds.length && ds.every((d) => d.la_so_cat)) return catDon(nguoi, nhap, maChon, false);
   if (maChon && ds.length > 1) return traLoi(chatId, "Đang có " + ds.length + " đơn chờ nên không gộp chung vào một mã được. Nhắn \"gộp\" để từng phiếu vào đúng đơn của nó.");
   const cap = [];
   for (const d of ds) {
@@ -263,7 +321,7 @@ async function gopDon(nguoi, nhap, maChon) {
       const chang = changTheoPhieu(d, x);
       if (chang > x.chang) them.chang = chang;
       if (Object.keys(them).length) await patch("don_hang?id=eq." + x.id, them);
-      const loiPhieu = await luuPhieu(x.id, d, ma) + giao.map((g) => "\n" + g).join("");
+      const loiPhieu = await luuPhieu(x.id, d, ma) + giao.map((g) => "\n" + g).join("") + await truKhoKem(x, d, ma);
       d.ma_don = x.ma_don;
       xong.push(x.ma_don + " · " + x.ten_khach + loiPhieu + (lech.length ? "\n⚠ Lệch, bot GIỮ số trên bảng: " + lech.join("; ") : ""));
     }
@@ -288,7 +346,7 @@ async function ghiMotDon(d, ma) {
   };
   for (let lan = 0; ; lan++) {
     row.ma_don = await maDonMoi();
-    try { const [moi] = await db("don_hang?select=id", { method: "POST", body: row, headers: { Prefer: "return=representation" } }); return { ma_don: row.ma_don, id: moi.id }; }
+    try { const [moi] = await db("don_hang?select=id", { method: "POST", body: row, headers: { Prefer: "return=representation" } }); return { ...row, id: moi.id }; }
     catch (err) { if (lan >= 3 || !/duplicate key/.test(err.message)) throw err; }
   }
 }
@@ -296,13 +354,14 @@ async function ghiMotDon(d, ma) {
 async function ghiDon(nguoi, nhap) {
   const { chatId, ma } = nguoi;
   const ds = JSON.parse(nhap.noi_dung);
+  if (ds.length && ds.every((d) => d.la_so_cat)) return catDon(nguoi, nhap, null, true);
   if (ds.some((d) => !d.ten_khach)) return traLoi(chatId, "Chưa ghi được vì thiếu TÊN KHÁCH. Nhắn tên khách (VD: khách Tiên Phạm) rồi bot ghi.");
   // Giữ chỗ trước để nhắn "đúng" hai lần không ra hai đơn.
   const giu = await patch("zalo_tin?id=eq." + nhap.id + "&loai=eq.don_nhap", { loai: "don_dang_ghi" });
   if (!giu.length) return;
   const xong = [];
   try {
-    for (const d of ds) { const m = await ghiMotDon(d, ma); d.ma_don = m.ma_don; const loiPhieu = await luuPhieu(m.id, d, ma) + (await luuGiao(m.id, d, ma, d.so_cat_thuc_te || soLuong(d))).map((g) => "\n" + g).join("");
+    for (const d of ds) { const m = await ghiMotDon(d, ma); d.ma_don = m.ma_don; const loiPhieu = await luuPhieu(m.id, d, ma) + (await luuGiao(m.id, d, ma, d.so_cat_thuc_te || soLuong(d))).map((g) => "\n" + g).join("") + await truKhoKem(m, d, ma);
       if (changTheoPhieu(d) === 7) await patch("don_hang?id=eq." + m.id, { chang: 7 });
       xong.push(m.ma_don + " · " + [d.ma_hang, d.ten_khach].filter(Boolean).join(" · ") + loiPhieu); }
   } catch (err) {
@@ -326,6 +385,8 @@ async function huyDon(nguoi, maDon) {
   if (!cuaBot) return traLoi(chatId, "Đơn " + maDon + " không phải đơn bạn vừa lên qua bot trong 24 giờ nên bot không tự huỷ. Báo Quản lý xử lý trên bảng đơn.");
   const giao = await db("giao_may?select=so_luong_tra,da_thanh_toan&don_id=eq." + x.id);
   if (giao.some((g) => g.so_luong_tra > 0 || g.da_thanh_toan)) return traLoi(chatId, "Đơn " + maDon + " đã có QC hoặc đã trả tiền công nên không huỷ được.");
+  const px = await phieuXuat(x.id);
+  if (px.length) return traLoi(chatId, "Đơn " + maDon + " đã trừ kho (" + px.map((p) => p.so_phieu).join(", ") + "). Nhắn \"huỷ " + px[0].so_phieu + "\" trước để kho cộng lại, rồi huỷ đơn.");
   await db("don_hang?id=eq." + x.id, { method: "DELETE" });
   await traLoi(chatId, "Đã huỷ đơn " + maDon + " · " + [x.san_pham, x.ten_khach].filter(Boolean).join(" · ") + ". Gửi lại phiếu đúng để lên đơn mới.");
 }
@@ -359,9 +420,10 @@ async function xuLy(body) {
 
     const [ghe] = await db("nhan_vien?select=vai_tro,chuc_vu,trang_thai&ma_nv=eq." + e(ma));
     if (!ghe || ghe.trang_thai !== "dang_lam") return await traLoi(chatId, "Mã ghế " + ma + " đang tạm khoá. Báo Sếp mở lại.");
-    if (!duocTaoDon(ghe)) return await traLoi(chatId, "Bot đã lưu tin của " + ma + ". Hiện bot mới ghi được ĐƠN HÀNG (Sếp, Quản lý, Sale, Điều phối gửi); phiếu của ghế bạn bot chưa tự ghi sổ.");
+    const chiCat = !duocTaoDon(ghe) && duocGuiSoCat(ghe);
+    if (!duocTaoDon(ghe) && !chiCat) return await traLoi(chatId, "Bot đã lưu tin của " + ma + ". Hiện bot mới ghi được ĐƠN HÀNG (Sếp, Quản lý, Sale, Điều phối gửi); phiếu của ghế bạn bot chưa tự ghi sổ.");
 
-    const nguoi = { zaloId, chatId, ma };
+    const nguoi = { zaloId, chatId, ma, chiCat };
     const lenh = goc.replace(/[.!\s"]+$/g, "").replace(/^["\s]+/, "");
     if (!coAnh && /^(dung|dung roi|ok|oke|dong y|xac nhan)$/.test(lenh)) {
       const nhap = await layNhap(zaloId);
@@ -369,6 +431,8 @@ async function xuLy(body) {
     }
     const h = !coAnh && lenh.match(/^huy\s+(?:don\s+)?(dh[0-9-]+)$/);
     if (h) return await huyDon(nguoi, h[1].toUpperCase());
+    const hp = !coAnh && lenh.match(/^huy\s+(?:phieu\s+)?(px-[0-9]+-[0-9]+)$/);
+    if (hp) return await traLoi(chatId, await huyPhieu(hp[1].toUpperCase(), ma, truoc(24 * 60)));
     const g = !coAnh && lenh.match(/^gop(?:\s+(?:vao\s+)?(?:don\s+)?(dh[0-9-]+))?$/);
     if (g) {
       const nhap = await layNhap(zaloId);
