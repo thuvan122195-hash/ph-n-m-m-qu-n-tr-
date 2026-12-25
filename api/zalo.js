@@ -84,7 +84,7 @@ async function dienTheoMa(d, x) {
     if (g.gia) { r.gia_cong = g.gia; r.gia_cong_tu = g.nguon; } else r.gia_muc = g.muc;
   }
   if (!x && !r.bo_sung_ma_don && !(Array.isArray(r.dinh_muc) ? r.dinh_muc.length : r.dinh_muc)) {
-    const c = await dinhMucCu(r.ma_hang, r.chi_tiet).catch((err) => { console.error("DINH MUC CU LOI", err.message); return null; });
+    const c = await dinhMucCu(r.ma_hang, r.chi_tiet, { chatLieu: r.chat_lieu }).catch((err) => { console.error("DINH MUC CU LOI", err.message); return null; });
     if (c) { r.dinh_muc = c.dinh_muc; r.dinh_muc_tu = c.tu; }
   }
   return r;

@@ -114,9 +114,9 @@ begin
   delete from bang_gia_cong where nguon not like 'ghi chú%';
   insert into bang_gia_cong (ma_hang, ten, gia, ve_tinh, goi, nguon)
     select x ->> 'ma_hang', x ->> 'ten', (x ->> 'gia')::int, array(select jsonb_array_elements_text(x -> 've_tinh')), coalesce(x ->> 'goi', ''), x ->> 'nguon' from jsonb_array_elements(p_gia) x;
-  if jsonb_array_length(coalesce(p_dm, '[]')) > 0 then
-    delete from dinh_muc_ma where true;
-    insert into dinh_muc_ma (ma_hang, dong) select x ->> 'ma_hang', jsonb_agg(x - 'ma_hang') from jsonb_array_elements(p_dm) x group by 1;
+  if jsonb_array_length(coalesce(p_dm, '[]')) > 0 then   -- chỉ thay mã có trong Sheet, mã khác giữ nguyên
+    insert into dinh_muc_ma (ma_hang, dong) select x ->> 'ma_hang', jsonb_agg(x - 'ma_hang') from jsonb_array_elements(p_dm) x group by 1
+      on conflict (ma_hang) do update set dong = excluded.dong, sua_luc = now();
   end if;
   kq := public.dien_gia_con_trong();
   return kq || jsonb_build_object('gia', moi, 'dinh_muc', (select count(*) from dinh_muc_ma));

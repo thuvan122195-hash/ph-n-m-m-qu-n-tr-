@@ -90,7 +90,7 @@ function tinhDong(dinhMuc, chiTiet, cat, bangKeo = []) {
 
 // Mã đã có định mức thì dùng lại: bảng định mức theo mã trước, không có thì đơn gần nhất cùng mã.
 // Màu của đơn cũ không mang sang; thứ đi theo màu áo (ren cùng màu…) đổi sang màu khách đặt lần này.
-async function dinhMucCu(sanPham, chiTiet, boDon) {
+async function dinhMucCu(sanPham, chiTiet, { boDon, chatLieu } = {}) {
   const ma = maHang(sanPham);
   if (!ma) return null;
   let dong, tu, ctCu = [];
@@ -105,7 +105,9 @@ async function dinhMucCu(sanPham, chiTiet, boDon) {
   }
   const mauMoi = [...new Set((chiTiet || []).map((c) => maMau(c.ma_mau || c.mau)).filter(Boolean))], mauCu = new Set(ctCu.map((c) => maMau(c.ma_mau || c.mau)));
   const vaiMoi = (chiTiet || []).some((c) => c.ma_vai), ra = new Map(), them = (i) => ra.set(JSON.stringify([i.loai, i.ma, i.ten, i.mau, i.so_luong, i.don_vi]), i);
-  for (const i of dong) {
+  for (const goc of dong) {
+    // Bảng định mức chỉ ghi số mét, không ghi loại vải: vải chính lấy theo chất liệu khách đặt lần này.
+    const i = laChinh(goc) && !goc.ma && !goc.ten ? { ...goc, ten: String(chatLieu || "").trim() } : goc;
     const chinh = laChinh(i), ds = dsMaMau(i.mau);
     if (chinh && vaiMoi) them({ ...i, ma: "", mau: "" }); // khách ghi mã vải lần này thì theo mã vải đó
     else if (chinh || laDayKeo(i)) them({ ...i, mau: "" });
@@ -128,18 +130,20 @@ async function nhuCau(d) {
   const gom = new Map();
   for (const l of dong) { const k = [gon(l.ma || l.ten), gon(l.mau), l.don_vi].join("|"), g = gom.get(k) || { ...l, luong: 0 }; g.luong += l.moi_cai * l.so_cai; gom.set(k, g); }
   const ra = [...gom.values()].map((l) => {
-    const dau = "- " + [l.ma || l.ten, l.mau].filter(Boolean).join(" ") + ": cần " + so(l.luong) + " " + l.don_vi;
+    const dau = "- " + [l.ma || l.ten || "Vải chính", l.mau].filter(Boolean).join(" ") + ": cần " + so(l.luong) + " " + l.don_vi;
     if (l.loai === "vai" && d.loai_don === "khach_dua_vai") return dau + " (khách đưa vải)";
+    if (!gon(l.ma) && !gon(l.ten)) return dau + ", ⚠ phiếu chưa ghi mã vải nên chưa so được kho";
     const v = ton.filter((t) => (l.ma ? gon(t.ma_vai) === gon(l.ma) : gon(t.ten) === gon(l.ten) || gon(t.ma_vai) === gon(l.ten)) && gon(t.ma_mau) === gon(l.mau));
     if (v.length !== 1 || donVi(v[0].don_vi) !== l.don_vi) return dau + ", kho chưa có mã này";
     const co = +v[0].ton, thieu = l.luong - co;
     return dau + ", kho còn " + so(co) + (thieu > 0.005 ? " → ⚠ THIẾU " + so(thieu) + " " + l.don_vi : " → đủ");
   });
-  return ["VẬT TƯ CẦN CHO ĐƠN (định mức × số khách đặt):", ...ra, ...bao.map((x) => x.replace(", chưa trừ", ", chưa tính").replace("mới trừ được phần khác", "mới tính được phần khác"))].join("\n");
+  return ["VẬT TƯ CẦN CHO ĐƠN (định mức × số khách đặt):", ...ra, ...bao.map((x) => x.replace(", chưa trừ", ", chưa tính").replace("mới trừ được phần khác", "mới tính được phần khác")), d.dinh_muc.every((i) => i.loai === "vai") && "(Mã này mới có định mức vải, chưa có ren và phụ liệu.)"].filter(Boolean).join("\n");
 }
 
 // Tìm vật tư trong kho. Mã lạ thì tạo mới (tồn sẽ âm để thấy là chưa nhập kho).
 async function timVatTu(ds, d) {
+  if (!gon(d.ma) && !gon(d.ten)) return { loi: "chưa rõ mã vải nào (phiếu / sổ cắt chưa ghi mã vải)" };
   const mauDung = (v) => gon(v.ma_mau) === gon(d.mau);
   let r = d.ma ? ds.filter((v) => gon(v.ma_vai) === gon(d.ma)) : ds.filter((v) => gon(v.ten) === gon(d.ten) || gon(v.ma_vai) === gon(d.ten));
   const mot = r.filter(mauDung);
@@ -195,7 +199,7 @@ async function truKho(x, d, ma, ngay, ep) {
   let dmTu = "";
   if (!(Array.isArray(p.dinh_muc) && p.dinh_muc.length)) {
     const ct = (p.chi_tiet || []).length ? p.chi_tiet : cat.map((c) => ({ mau: c.mau }));
-    const c = await dinhMucCu(x.san_pham || d.ma_hang, ct, x.id);
+    const c = await dinhMucCu(x.san_pham || d.ma_hang, ct, { boDon: x.id });
     if (c) { p.dinh_muc = c.dinh_muc; dmTu = c.tu; }
   }
   if (!(Array.isArray(p.dinh_muc) && p.dinh_muc.length)) {
@@ -208,7 +212,7 @@ async function truKho(x, d, ma, ngay, ep) {
   const { dong, bao } = tinhDong(p.dinh_muc, p.chi_tiet, cat, bangKeo);
   const kho = await db("vat_tu?select=id,loai,ma_vai,ma_mau,ten,don_vi"), ghi = [], khachVai = tt.loai_don === "khach_dua_vai";
   for (const l of dong) {
-    const nhan = [l.ma || l.ten, l.mau].filter(Boolean).join(" "), luong = tron(l.moi_cai * l.so_cai), tinh = so(l.moi_cai) + " × " + l.so_cai + " = " + so(luong) + " " + l.don_vi;
+    const nhan = [l.ma || l.ten || "Vải chính", l.mau].filter(Boolean).join(" "), luong = tron(l.moi_cai * l.so_cai), tinh = so(l.moi_cai) + " × " + l.so_cai + " = " + so(luong) + " " + l.don_vi;
     if (khachVai && l.loai === "vai") { bao.push("- " + nhan + ": " + tinh + " (vải khách đưa, không trừ kho mình)"); continue; }
     const { v, loi, moi: la } = await timVatTu(kho, l);
     if (loi) { bao.push("⚠ " + nhan + ": " + loi + ", chưa trừ " + so(luong) + " " + l.don_vi + "."); continue; }
