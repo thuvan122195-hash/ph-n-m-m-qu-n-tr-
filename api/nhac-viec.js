@@ -1,9 +1,9 @@
-// 8 giờ sáng mỗi ngày: nhắn cảnh báo cho Quản trị đã đăng ký bot. Mỗi ngày một lần, gọi lại không gửi thêm.
+// 8 giờ sáng mỗi ngày: nhắn cảnh báo cho Sếp (ghế GD01). Mỗi ngày một lần, gọi lại không gửi thêm.
 const { db } = require("./_db"), { goi } = require("./_zalo"), { lay, canhBao } = require("./_bao-cao");
 module.exports = async (req, res) => {
   try {
     const dau = new Date(new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10) + "T00:00:00+07:00").toISOString();
-    const [da, ghe, lk] = await Promise.all([db("zalo_tin?select=id&loai=eq.nhac_viec&tao_luc=gte." + encodeURIComponent(dau) + "&limit=1"), db("nhan_vien?select=ma_nv&vai_tro=eq.admin&trang_thai=eq.dang_lam"), db("zalo_lien_ket?select=zalo_id,ma_nv")]);
+    const [da, ghe, lk] = await Promise.all([db("zalo_tin?select=id&loai=eq.nhac_viec&tao_luc=gte." + encodeURIComponent(dau) + "&limit=1"), db("nhan_vien?select=ma_nv&ma_nv=eq.GD01&trang_thai=eq.dang_lam"), db("zalo_lien_ket?select=zalo_id,ma_nv")]);
     if (da.length) return res.status(200).json({ ok: true });
     const chu = canhBao(await lay()), toi = chu ? lk.filter((l) => ghe.some((g) => g.ma_nv === l.ma_nv)) : [];
     if (toi.length) await db("zalo_tin", { method: "POST", body: { loai: "nhac_viec", noi_dung: chu.slice(0, 4000) } });
