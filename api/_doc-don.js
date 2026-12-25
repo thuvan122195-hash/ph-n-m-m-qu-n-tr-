@@ -15,7 +15,7 @@ const SCHEMA = obj({
       dinh_muc: { type: "array", items: obj({ loai: { type: "string", enum: ["vai", "ren", "phu_lieu"] }, ma: chu, mau: chu, ten: chu, so_luong: so, don_vi: chu, vai_chinh: dung }) },
       cat: { type: "array", items: obj({ mau: chu, vai_chinh: dung, so_do: chu, so_lop: so, met_lop: so, so_cai: so }) },
       tieu_chuan: chu, luu_y: chu,
-      phieu_dau_vao: dung, bo_sung_ma_don: chu, loai_don: { type: "string", enum: ["van_silk_mua_vai", "khach_dua_vai", ""] }, vat: { type: "string", enum: ["chua_gom", "da_gom", ""] },
+      phieu_dau_vao: dung, dat_lai: dung, bo_sung_ma_don: chu, loai_don: { type: "string", enum: ["van_silk_mua_vai", "khach_dua_vai", ""] }, vat: { type: "string", enum: ["chua_gom", "da_gom", ""] },
       coc_phan_tram: so, coc_tien: so, ti_le_loi: so, khach_moi: obj({ sdt: chu, ma_so_thue: chu, dia_chi: chu }),
       khoa_ky_thuat: dung, khoa_vai: dung, khoa_rap: dung,
       giao: { type: "array", items: obj({ ve_tinh: chu, so_luong: so, gia_cong: so, ngay_giao: chu, ngay_tra: chu }) }, cho_chua_chac: { type: "array", items: chu },
@@ -50,6 +50,7 @@ Quy tắc:
   · Mục 4: ô nào tick mới là true. "Đã cắt được" → so_cat_thuc_te.
   · Mục 5: mỗi dòng có chữ viết tay là một phần tử giao; ve_tinh chép đủ cả mã XM lẫn tên. Dòng chữ nhỏ in sẵn liệt kê tên vệ tinh KHÔNG phải dữ liệu.
   · Chữ và số in sẵn không phải dữ liệu. Ô trống hoặc gạch "–" là không có: để "" / 0 / false và KHÔNG nêu trong cho_chua_chac. Chỉ nêu chữ viết tay không đọc chắc được, hoặc hai chỗ mâu thuẫn nhau.
+- dat_lai = true khi người gửi GÕ CHỮ để đặt đơn: có mã hàng, khách (tên hoặc mã viết tắt) và số lượng (VD "TPDAM200 Tiên Phạm 100 cái", "TPAO32 maybi đỏ 73 20S20M, kem 10S10M"). Ảnh phiếu, câu hỏi, tin báo đã cắt / đã giao thì false. Đơn nháp đang có dat_lai = true thì giữ true. ten_khach chép đúng chữ người gửi gõ, không tự đổi mã viết tắt ra tên. Phần không gõ thì để trống, KHÔNG nêu trong cho_chua_chac: hệ thống tự lấy từ đơn cũ.
 - Các trường của phiếu đầu vào vẫn điền nếu giấy tờ khác có ghi rõ; không có thì "" / 0 / false / [].
 - Chỗ trong cho_chua_chac mà người gửi đã trả lời thì sửa theo và bỏ khỏi cho_chua_chac.
 - loai: "so_cat" theo dặn ở trên; "don_hang" nếu là đơn hàng hoặc bổ sung cho đơn nháp; "phieu_khac" nếu là phiếu khác (hoá đơn mua vải, phiếu giao vệ tinh, phiếu QC…), ghi tên vào ten_loai; "khong_lien_quan" nếu không phải phiếu. Hai loại cuối: giữ nguyên danh sách đơn nháp nếu có, không có thì don = [].

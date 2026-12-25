@@ -90,24 +90,26 @@ function tinhDong(dinhMuc, chiTiet, cat, bangKeo = []) {
 
 // Mã đã có định mức thì dùng lại: bảng định mức theo mã trước, không có thì đơn gần nhất cùng mã.
 // Màu của đơn cũ không mang sang; thứ đi theo màu áo (ren cùng màu…) đổi sang màu khách đặt lần này.
-async function dinhMucCu(sanPham, chiTiet, { boDon, chatLieu } = {}) {
+async function dinhMucCu(sanPham, chiTiet, { boDon, chatLieu, doiVai } = {}) {
   const ma = maHang(sanPham);
   if (!ma) return null;
   let dong, tu, ctCu = [];
-  const [b] = await db("dinh_muc_ma?select=dong&ma_hang=eq." + ma);
-  if (b && b.dong.length) { dong = b.dong; tu = "bảng định mức"; }
-  else {
+  const [b] = await db("dinh_muc_ma?select=dong&ma_hang=eq." + ma), bang = b && b.dong.length ? b.dong : null;
+  {
     const don = (await db("don_hang?select=id,ma_don,san_pham&san_pham=ilike." + e("*" + ma.replace(/(\d+)$/, "*$1") + "*") + "&order=tao_luc.desc&limit=60")).filter((x) => x.id !== boDon && maHang(x.san_pham) === ma);
-    if (!don.length) return null;
-    const p = await db("don_phieu?select=don_id,dinh_muc,chi_tiet&don_id=in.(" + don.map((x) => x.id).join(",") + ")");
-    for (const x of don) { const q = p.find((y) => y.don_id === x.id && Array.isArray(y.dinh_muc) && y.dinh_muc.some((i) => i.so_luong > 0)); if (q) { dong = q.dinh_muc; ctCu = q.chi_tiet || []; tu = "đơn cũ " + x.ma_don; break; } }
-    if (!dong) return null;
+    const p = don.length ? await db("don_phieu?select=don_id,dinh_muc,chi_tiet,thong_tin&don_id=in.(" + don.map((x) => x.id).join(",") + ")") : [];
+    const tim = (goc) => { for (const x of don) { const q = p.find((y) => y.don_id === x.id && Array.isArray(y.dinh_muc) && y.dinh_muc.some((i) => i.so_luong > 0) && (!goc || (y.thong_tin || {}).dm_goc)); if (q) return [q, x]; } };
+    // Định mức Sếp ghi tay trên phiếu là mới và đủ nhất → rồi tới bảng → rồi tới đơn cũ khác.
+    const t = tim(true) || (!bang && tim(false));
+    if (t) { dong = t[0].dinh_muc; ctCu = t[0].chi_tiet || []; tu = "đơn cũ " + t[1].ma_don; if (bang && !dong.some(laChinh)) { dong = [...bang.filter(laChinh), ...dong]; tu += " và bảng định mức"; } }
+    else if (bang) { dong = bang; tu = "bảng định mức"; }
+    else return null;
   }
   const mauMoi = [...new Set((chiTiet || []).map((c) => maMau(c.ma_mau || c.mau)).filter(Boolean))], mauCu = new Set(ctCu.map((c) => maMau(c.ma_mau || c.mau)));
   const vaiMoi = (chiTiet || []).some((c) => c.ma_vai), ra = new Map(), them = (i) => ra.set(JSON.stringify([i.loai, i.ma, i.ten, i.mau, i.so_luong, i.don_vi]), i);
   for (const goc of dong) {
     // Bảng định mức chỉ ghi số mét, không ghi loại vải: vải chính lấy theo chất liệu khách đặt lần này.
-    const i = laChinh(goc) && !goc.ma && !goc.ten ? { ...goc, ten: String(chatLieu || "").trim() } : goc;
+    const i = laChinh(goc) && (doiVai || (!goc.ma && !goc.ten)) ? { ...goc, ma: "", ten: String(chatLieu || "").trim() } : goc;
     const chinh = laChinh(i), ds = dsMaMau(i.mau);
     if (chinh && vaiMoi) them({ ...i, ma: "", mau: "" }); // khách ghi mã vải lần này thì theo mã vải đó
     else if (chinh || laDayKeo(i)) them({ ...i, mau: "" });
@@ -124,7 +126,11 @@ async function nhuCau(d) {
   const ma = d.ma_hang || d.ten_sp || "này";
   if (!(Array.isArray(d.dinh_muc) && d.dinh_muc.length)) return "⚠ Mã " + ma + " chưa có định mức ở đơn cũ hay bảng định mức nên chưa tính được vải cần mua.";
   const cat = [...(d.chi_tiet || []).reduce((m, c) => m.set(maMau(c.ma_mau || c.mau), { mau: c.ma_mau || c.mau, so_cai: ((m.get(maMau(c.ma_mau || c.mau)) || {}).so_cai || 0) + c.so_luong }), new Map()).values()].filter((c) => c.so_cai > 0);
-  if (!cat.length) return "⚠ Phiếu chưa có số lượng theo màu nên chưa tính được vải cần.";
+  if (!cat.length) {
+    const n = d.tong_so_luong, dm = d.dinh_muc.filter((i) => i.so_luong > 0);
+    if (!(n > 0)) return "⚠ Phiếu chưa có số lượng nên chưa tính được vải cần.";
+    return ["VẬT TƯ CẦN CHO " + n + " CÁI:", ...dm.map((i) => "- " + ([i.ten, i.ma].filter(Boolean).join(" ") || "Vải chính") + ": " + so(i.so_luong * n) + " " + i.don_vi), "⚠ Chưa chia số cái theo màu nên chưa so được kho. Khi có sổ cắt, bot trừ kho theo màu cắt thật."].join("\n");
+  }
   const bangKeo = d.dinh_muc.some(laDayKeo) ? await db("mau_day_keo?select=ma_vai,ma_mau,ma_day_keo,ma_mau_day_keo") : [];
   const { dong, bao } = tinhDong(d.dinh_muc, d.chi_tiet, cat, bangKeo), ton = await db("ton_kho?select=id,loai,ma_vai,ma_mau,ten,don_vi,ton");
   const gom = new Map();

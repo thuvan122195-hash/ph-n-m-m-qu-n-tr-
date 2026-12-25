@@ -40,7 +40,7 @@ module.exports = async (req, res) => {
         const [giu] = await db("zalo_tin", { method: "POST", headers: { Prefer: "return=representation" }, body: { zalo_id: MA_BAN, loai: "kiem_doc", noi_dung: '"đang đọc"' } });
         const luc = Date.now();
         try { const doc = (f) => docDon({ anh: ["https://ph-n-m-m-qu-n-tr-van-db91.vercel.app/mau/" + f], homNay: "2026-12-25" });
-          const [kq, so_cat] = await Promise.all([doc("phieu-dau-vao-dien-thu.png"), doc("so-cat-thu.png")]); doc_thu = { giay: 0, kq, so_cat }; }
+          const [kq, so_cat, dat_lai] = await Promise.all([doc("phieu-dau-vao-dien-thu.png"), doc("so-cat-thu.png"), docDon({ chuGui: "TPDAM999 khách thử đỏ 73 20S20M, kem 10S10M", homNay: "2026-12-25" })]); doc_thu = { giay: 0, kq, so_cat, dat_lai }; }
         catch (err) { doc_thu = { loi: err.message }; }
         doc_thu.giay = Math.round((Date.now() - luc) / 1000);
         await db("zalo_tin?id=eq." + giu.id, { method: "PATCH", body: { noi_dung: JSON.stringify(doc_thu) } });
