@@ -82,9 +82,9 @@ begin
 
   if g = 'ke_toan' then
     if new.chang is distinct from old.chang
-       or (to_jsonb(new) - 'da_thu_du' - 'ghi_chu' - 'don_gia_gia_cong' - 'sua_luc')
-          is distinct from (to_jsonb(old) - 'da_thu_du' - 'ghi_chu' - 'don_gia_gia_cong' - 'sua_luc') then
-      raise exception 'Kế toán chỉ sửa giá gia công, tick "Tiền đã về đủ" và ghi chú, không sửa/kéo đơn.';
+       or (to_jsonb(new) - 'da_thu_du' - 'ghi_chu' - 'don_gia_gia_cong' - 'sua_luc' - 'da_xuat_hd' - 'so_hoa_don' - 'ngay_hoa_don' - 'so_giao')
+          is distinct from (to_jsonb(old) - 'da_thu_du' - 'ghi_chu' - 'don_gia_gia_cong' - 'sua_luc' - 'da_xuat_hd' - 'so_hoa_don' - 'ngay_hoa_don' - 'so_giao') then
+      raise exception 'Kế toán chỉ sửa giá gia công, tick "Tiền đã về đủ", hoá đơn và ghi chú, không sửa/kéo đơn.';
     end if;
     return new;
   end if;
