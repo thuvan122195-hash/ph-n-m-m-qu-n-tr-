@@ -45,6 +45,13 @@
   .the .ma { font-weight:700; }
   .the .khach { color:var(--phu); font-size:13px; }
   .the .cho { font-size:13px; }
+  .the .masp { color:var(--loi); font-weight:700; }
+  .boc { display:grid; }
+  .boc .the { border-bottom-left-radius:0; border-bottom-right-radius:0; }
+  .sodo { display:flex; gap:8px; align-items:center; padding:8px 12px; border:1px solid var(--vien); border-top:0; border-radius:0 0 10px 10px; background:#fdecea; color:var(--loi); font-size:13px; font-weight:600; }
+  .sodo.xong { background:#e9f4ee; color:#2f6b4f; }
+  .sodo input { width:18px; height:18px; margin:0; accent-color:#2f6b4f; }
+  label.sodo { cursor:pointer; }
   .the .duoi { display:flex; flex-wrap:wrap; gap:6px 10px; font-size:12px; color:var(--phu); }
   .the .cuatoi { outline:2px solid rgba(140,47,57,.25); }
   .p { font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px; background:#f3e6e8; color:var(--chinh); white-space:nowrap; }
@@ -393,6 +400,9 @@
   const duocGiaoVT = () => ["toan_quyen", "dieu_phoi"].includes(ghe());
   const duocHD = () => ["toan_quyen", "ke_toan"].includes(ghe());
   const S = () => ({ don: dsDon, giao: giaoMay, qc: qcLan, veTinh, homNay: homNay() });
+  const duocSoDo = () => ["toan_quyen", "rap"].includes(ghe());
+  // Mã sản phẩm là phần trước dấu "·"; đơn chưa tách mã thì tô cả tên.
+  const toMa = (sp) => { const i = sp.indexOf(" · "); return i < 0 ? `<b class="masp">${esc(sp)}</b>` : `<b class="masp">${esc(sp.slice(0, i))}</b>${esc(sp.slice(i))}`; };
   const duocGhiQC = () => ["toan_quyen", "qc"].includes(ghe());
   const soNgay = (d) => Math.max(0, Math.floor((Date.now() - new Date(d.vao_chang_luc).getTime()) / 864e5));
   const homNay = () => new Date().toISOString().slice(0, 10);
@@ -450,6 +460,8 @@
         .sort((a, b) => a.uu_tien.localeCompare(b.uu_tien) || soNgay(b) - soNgay(a));
       const cot = document.createElement("section"); cot.className = "cot";
       cot.innerHTML = `<h2>${CHANG[c]} <small>${trongCot.length}</small></h2>`;
+      const chuaIn = c === CHANG_CAT - 1 ? trongCot.filter((d) => !d.da_in_so_do).length : 0;
+      if (chuaIn) cot.insertAdjacentHTML("beforeend", `<div class="sodo" style="border:0;border-radius:10px">Chưa in sơ đồ: ${chuaIn}/${trongCot.length} đơn</div>`);
       if (!trongCot.length) cot.insertAdjacentHTML("beforeend", '<div class="rong">Trống</div>');
       trongCot.forEach((d) => {
         const n = soNgay(d);
@@ -468,13 +480,23 @@
           (d.muc_hai_long ? `<span>${HAI_LONG[d.muc_hai_long]}</span>` : "");
         b.innerHTML =
           `<div class="dau"><span class="ma">${esc(d.ma_don)}</span><span class="p">${d.uu_tien}</span></div>` +
-          `<div class="khach">${esc(d.ten_khach)}${d.san_pham ? " · " + esc(d.san_pham) : ""}${d.so_luong ? " · " + d.so_luong + " sp" : ""}${d.don_gia_gia_cong && d.so_luong ? " · công " + tien(d.don_gia_gia_cong * d.so_luong) : ""}</div>` +
+          `<div class="khach">${esc(d.ten_khach)}${d.san_pham ? " · " + toMa(d.san_pham) : ""}${d.so_luong ? " · " + d.so_luong + " sp" : ""}${d.don_gia_gia_cong && d.so_luong ? " · công " + tien(d.don_gia_gia_cong * d.so_luong) : ""}</div>` +
           (d.dang_cho ? `<div class="cho">⏳ ${esc(d.dang_cho)}</div>` : "") +
           `<div class="duoi"><span>👤 ${esc(tenNV(d.nguoi_giu))}</span>` +
           (n > NGAY_DO ? `<span class="chamdo">${n} ngày đứng yên</span>` : `<span>${n} ngày ở chặng</span>`) +
           (d.han_giao ? `<span class="${treHan(d) ? "trehan" : ""}">Hạn ${ngayVN(d.han_giao)}</span>` : "") + khoa + `</div>`;
         b.addEventListener("click", () => moDon(d));
-        cot.appendChild(b);
+        if (c !== CHANG_CAT - 1) { cot.appendChild(b); return; }
+        const boc = document.createElement("div"); boc.className = "boc"; boc.appendChild(b);
+        const o = document.createElement(duocSoDo() ? "label" : "div"); o.className = "sodo" + (d.da_in_so_do ? " xong" : "");
+        o.innerHTML = `<input type="checkbox" ${d.da_in_so_do ? "checked" : ""} ${duocSoDo() ? "" : "disabled"} aria-label="Đã in sơ đồ ${esc(d.ma_don)}"><span>${d.da_in_so_do ? "Đã in sơ đồ" + (d.so_do_luc ? " · " + ngayVN(new Date(Date.parse(d.so_do_luc) + 7 * 3600000).toISOString().slice(0, 10)) : "") : "Chưa in sơ đồ"}</span>`;
+        if (duocSoDo()) o.firstChild.addEventListener("change", async (ev) => {
+          ev.target.disabled = true;
+          try { const moi = await db.sua(d.id, { da_in_so_do: ev.target.checked }); dsDon = dsDon.map((x) => (x.id === moi.id ? moi : x)); bao(moi.da_in_so_do ? "Đã đánh dấu in sơ đồ " + d.ma_don : "Đã bỏ dấu in sơ đồ " + d.ma_don); }
+          catch (err) { bao(loiDe(err)); }
+          ve();
+        });
+        boc.appendChild(o); cot.appendChild(boc);
       });
       bang.appendChild(cot);
     }

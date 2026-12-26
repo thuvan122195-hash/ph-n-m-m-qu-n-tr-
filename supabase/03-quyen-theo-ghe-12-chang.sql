@@ -89,6 +89,11 @@ begin
     return new;
   end if;
 
+  -- Ghế Rập đánh dấu "Đã in sơ đồ" ở mọi chặng (file 14), ngoài ra không sửa gì khác
+  if g = 'rap' and to_jsonb(new) - 'da_in_so_do' - 'so_do_luc' - 'sua_luc' = to_jsonb(old) - 'da_in_so_do' - 'so_do_luc' - 'sua_luc' then
+    return new;
+  end if;
+
   if not (old.chang = any(r)) then
     raise exception 'Đơn đang ở chặng %, không thuộc phần việc của chị nên chỉ xem được.', old.chang;
   end if;
