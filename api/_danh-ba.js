@@ -49,7 +49,7 @@ function docNcc(o) {
     if (ds.some((x) => gon(x.ten) === gon(ten))) { bao.push(`Dòng ${so}: ${ten} trùng tên dòng trên, đã bỏ qua`); continue; }
     const p = dienThoai(lay(r, c.sdt)), nhom = (NHOM.find(([re]) => re.test(n)) || [0, chu(lay(r, c.nhom))])[1], g = lay(r, c.gia);
     if (p.la) bao.push(`${ten}: số điện thoại ${p.sdt} không đúng, cần xem lại`);
-    ds.push({ ten, nhom, mat_hang: hang || nhom, gia_tham_khao: typeof g === "number" ? Math.round(g).toLocaleString("vi-VN") : chu(g).replace(/\s*\n\s*/g, " / ").replace(/^-$/, ""), dia_chi: chu(lay(r, c.dc)), sdt: p.sdt, ghi_chu: chu(lay(r, c.gc)) });
+    ds.push({ ten, nhom, mat_hang: hang || nhom, gia_tham_khao: typeof g === "number" ? Math.round(g < 1000 ? g * 1000 : g).toLocaleString("vi-VN") : chu(g).replace(/\s*\n\s*/g, " / ").replace(/^-$/, ""), dia_chi: chu(lay(r, c.dc)), sdt: p.sdt, ghi_chu: chu(lay(r, c.gc)) });
   }
   return { ds, bao };
 }
