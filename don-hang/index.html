@@ -47,6 +47,7 @@
   .the .cho { font-size:13px; }
   .the .masp { color:var(--loi); font-weight:700; }
   .boc { display:grid; }
+  .boc .sodo:not(:last-child) { border-radius:0; }
   .boc .the { border-bottom-left-radius:0; border-bottom-right-radius:0; }
   .sodo { display:flex; gap:8px; align-items:center; padding:8px 12px; border:1px solid var(--vien); border-top:0; border-radius:0 0 10px 10px; background:#fdecea; color:var(--loi); font-size:13px; font-weight:600; }
   .sodo.xong { background:#e9f4ee; color:#2f6b4f; }
@@ -127,6 +128,7 @@
   <div class="loc" id="thanhLoc">
     <button class="chip" type="button" data-loc="cuatoi" aria-pressed="false">Đơn tôi giữ</button>
     <button class="chip" type="button" data-loc="chamdo" aria-pressed="false">Chỉ đơn chấm đỏ</button>
+    <button class="chip" type="button" data-loc="maudoi" aria-pressed="false">Chưa lấy mẫu đối</button>
     <button class="chip" type="button" data-loc="xong" aria-pressed="false">Hiện đơn đã đóng</button>
     <select class="locvt" id="locVT" aria-label="Lọc theo vệ tinh"><option value="">Mọi vệ tinh</option></select>
     <input class="tim" id="tim" type="search" placeholder="Tìm mã đơn, khách, sản phẩm">
@@ -170,6 +172,11 @@
         <label class="tick"><input type="checkbox" id="kKyThuat"> 🔑 Bảng kỹ thuật đã có, đã ký</label>
         <label class="tick"><input type="checkbox" id="kVai"> 🔑 Vải đã về kho, đã soi, đủ số mét</label>
         <label class="tick"><input type="checkbox" id="kRap"> 🔑 Rập + số đo đã chốt (khách duyệt)</label>
+      </div>
+      <div class="khoi" id="khuMauDoi">
+        <h4>Mẫu đối</h4>
+        <label class="tick"><input type="checkbox" id="kMauDoi"> <span id="chuMauDoi"></span></label>
+        <p class="ghichu">Mẫu giữ lại để so với hàng nhà may giao về, kiểm xem may đúng yêu cầu chưa.</p>
       </div>
       <div class="khoi" id="khuGiaoMay">
         <h4>Giao vệ tinh <span class="ghichu" id="gmTong"></span></h4>
@@ -348,6 +355,7 @@
         const cu = don.find((d) => d.id === idDon); const moi = Object.assign({}, cu, patch);
         kiemKhoa(cu, moi);
         if (moi.chang !== cu.chang) { moi.vao_chang_luc = new Date().toISOString(); ls.push({ don_id: idDon, tu_chang: cu.chang, den_chang: moi.chang, nguoi: "u1", luc: moi.vao_chang_luc }); }
+        if ("da_lay_mau_doi" in patch) { moi.mau_doi_luc = moi.da_lay_mau_doi ? new Date().toISOString() : null; moi.mau_doi_ma = moi.da_lay_mau_doi ? "GHẾ THỬ" : null; }
         Object.assign(cu, moi); return doi(cu);
       },
       async xoa(idDon) { const i = don.findIndex((d) => d.id === idDon); if (i >= 0) don.splice(i, 1); return doi(true); },
@@ -379,7 +387,7 @@
   let toi = null, nhanVien = [], dsDon = [], dangMo = null, veTinh = [], giaoMay = [], gmDangSua = null, qcLan = [], nhapKho = [];
   const tien = (n) => Math.round(n || 0).toLocaleString("vi-VN") + "đ";
   const tenVT = (id) => { const v = veTinh.find((x) => x.id === id); return v ? (v.ma ? v.ma + " · " : "") + v.ten : "?"; };
-  const loc = { cuatoi: false, chamdo: false, xong: false, tim: "", vt: "" };
+  const loc = { cuatoi: false, chamdo: false, maudoi: false, xong: false, tim: "", vt: "" };
   const tenNV = (id) => (nhanVien.find((n) => n.id === id) || {}).ho_ten || "Chưa giao";
   const laQuanLy = () => toi && (toi.vai_tro === "admin" || toi.vai_tro === "quan_ly");
   const ghe = () => {
@@ -406,6 +414,11 @@
   const duocHD = () => ["toan_quyen", "ke_toan"].includes(ghe());
   const S = () => ({ don: dsDon, giao: giaoMay, qc: qcLan, veTinh, homNay: homNay() });
   const duocSoDo = () => ["toan_quyen", "rap"].includes(ghe());
+  // Mẫu đối: đơn nào cũng cần, để kiểm nhà may may đúng yêu cầu. Hiện trên thẻ từ Lên đơn SX tới QC.
+  const duocMauDoi = () => ["toan_quyen", "dieu_phoi", "qc"].includes(ghe()), canMauDoi = (c) => c >= CHANG_CAT - 1 && c <= 8;
+  const ngayLuc = (l) => ngayVN(new Date(Date.parse(l) + 7 * 3600000).toISOString().slice(0, 10));
+  const chuMauDoi = (d) => d.da_lay_mau_doi ? "Đã lấy mẫu đối" + (d.mau_doi_luc ? " · " + ngayLuc(d.mau_doi_luc) : "") + (d.mau_doi_ma ? " · " + d.mau_doi_ma : "") : "Chưa lấy mẫu đối";
+  async function tickMauDoi(id, co) { const moi = await db.sua(id, { da_lay_mau_doi: co }); dsDon = dsDon.map((x) => (x.id === moi.id ? moi : x)); bao((co ? "Đã đánh dấu lấy mẫu đối " : "Đã bỏ dấu mẫu đối ") + moi.ma_don); return moi; }
   // Mã sản phẩm là phần trước dấu "·"; đơn chưa tách mã thì tô cả tên.
   const toMa = (sp) => { const i = sp.indexOf(" · "); return i < 0 ? `<b class="masp">${esc(sp)}</b>` : `<b class="masp">${esc(sp.slice(0, i))}</b>${esc(sp.slice(i))}`; };
   const duocGhiQC = () => ["toan_quyen", "qc"].includes(ghe());
@@ -434,6 +447,7 @@
       if (!loc.xong && d.hoan_tat) return false;
       if (loc.cuatoi && d.nguoi_giu !== toi.id) return false;
       if (loc.chamdo && soNgay(d) <= NGAY_DO) return false;
+      if (loc.maudoi && (d.da_lay_mau_doi || !canMauDoi(d.chang))) return false;
       if (loc.vt && !giaoMay.some((x) => x.don_id === d.id && x.ve_tinh_id === loc.vt)) return false;
       if (t && ![d.ma_don, d.ten_khach, d.san_pham].join(" ").toLowerCase().includes(t)) return false;
       return true;
@@ -467,6 +481,8 @@
       cot.innerHTML = `<h2>${CHANG[c]} <small>${trongCot.length}</small></h2>`;
       const chuaIn = c === CHANG_CAT - 1 ? trongCot.filter((d) => !d.da_in_so_do).length : 0;
       if (chuaIn) cot.insertAdjacentHTML("beforeend", `<div class="sodo" style="border:0;border-radius:10px">Chưa in sơ đồ: ${chuaIn}/${trongCot.length} đơn</div>`);
+      const chuaDoi = canMauDoi(c) ? trongCot.filter((d) => !d.da_lay_mau_doi).length : 0;
+      if (chuaDoi) cot.insertAdjacentHTML("beforeend", `<div class="sodo" style="border:0;border-radius:10px">Chưa lấy mẫu đối: ${chuaDoi}/${trongCot.length} đơn</div>`);
       if (!trongCot.length) cot.insertAdjacentHTML("beforeend", '<div class="rong">Trống</div>');
       trongCot.forEach((d) => {
         const n = soNgay(d);
@@ -491,12 +507,16 @@
           (n > NGAY_DO ? `<span class="chamdo">${n} ngày đứng yên</span>` : `<span>${n} ngày ở chặng</span>`) +
           (d.han_giao ? `<span class="${treHan(d) ? "trehan" : ""}">Hạn ${ngayVN(d.han_giao)}</span>` : "") + khoa + `</div>`;
         b.addEventListener("click", () => moDon(d));
-        if (c !== CHANG_CAT - 1 && c !== 9) { cot.appendChild(b); return; }
+        if (!canMauDoi(c) && c !== 9) { cot.appendChild(b); return; }
         const boc = document.createElement("div"); boc.className = "boc"; boc.appendChild(b);
         if (c === 9) { // chốt kiểm đếm: kéo thẻ sang đây chưa phải là đã vào kho
           const s = kiemDem(d.id), a = document.createElement("a"); a.className = "sodo" + (s.xong ? " xong" : ""); a.href = "/kho-tp/?don=" + d.id + (CHAY_THU ? "&thu=1" : ""); a.textContent = s.chu + " →";
           boc.appendChild(a); cot.appendChild(boc); return;
         }
+        const md = document.createElement(duocMauDoi() ? "label" : "div"); md.className = "sodo" + (d.da_lay_mau_doi ? " xong" : "");
+        md.innerHTML = `<input type="checkbox" ${d.da_lay_mau_doi ? "checked" : ""} ${duocMauDoi() ? "" : "disabled"} aria-label="Đã lấy mẫu đối ${esc(d.ma_don)}"><span>${esc(chuMauDoi(d))}</span>`;
+        if (duocMauDoi()) md.firstChild.addEventListener("change", async (ev) => { ev.target.disabled = true; try { await tickMauDoi(d.id, ev.target.checked); } catch (err) { bao(loiDe(err)); } ve(); });
+        if (c !== CHANG_CAT - 1) { boc.appendChild(md); cot.appendChild(boc); return; }
         const o = document.createElement(duocSoDo() ? "label" : "div"); o.className = "sodo" + (d.da_in_so_do ? " xong" : "");
         o.innerHTML = `<input type="checkbox" ${d.da_in_so_do ? "checked" : ""} ${duocSoDo() ? "" : "disabled"} aria-label="Đã in sơ đồ ${esc(d.ma_don)}"><span>${d.da_in_so_do ? "Đã in sơ đồ" + (d.so_do_luc ? " · " + ngayVN(new Date(Date.parse(d.so_do_luc) + 7 * 3600000).toISOString().slice(0, 10)) : "") : "Chưa in sơ đồ"}</span>`;
         if (duocSoDo()) o.firstChild.addEventListener("change", async (ev) => {
@@ -505,7 +525,7 @@
           catch (err) { bao(loiDe(err)); }
           ve();
         });
-        boc.appendChild(o); cot.appendChild(boc);
+        boc.appendChild(o); boc.appendChild(md); cot.appendChild(boc);
       });
       bang.appendChild(cot);
     }
@@ -568,6 +588,8 @@
     $("khuLichSu").classList.toggle("an", moi);
     const c = moi ? 1 : d.chang;
     $("khuKhoa").classList.toggle("an", !moi && c < 4);
+    $("khuMauDoi").classList.toggle("an", moi);
+    if (!moi) { $("kMauDoi").checked = !!d.da_lay_mau_doi; $("kMauDoi").disabled = !duocMauDoi(); $("chuMauDoi").textContent = chuMauDoi(d); }
     $("khuThu").classList.toggle("an", moi || (c < 10 && ghe() !== "ke_toan"));
     $("khuPhanHoi").classList.toggle("an", moi || c < CHANG_GIAO_KHACH);
     $("khuHoanTat").classList.toggle("an", moi || c < SO_CHANG);
@@ -584,7 +606,7 @@
     // Phần giao vệ tinh: ai đang làm cũng ghi được (điều phối, QC đếm đạt) nên không khoá theo người giữ đơn
     const keToan = !moi && ghe() === "ke_toan";
     $("formDon").querySelectorAll("input, select, textarea").forEach((el) => {
-      if (el.closest("#khuGiaoMay")) return;
+      if (el.closest("#khuGiaoMay") || el.closest("#khuMauDoi")) return;
       el.disabled = keToan ? !["fThuDu", "fGhiChu", "fGiaGC"].includes(el.id) : !sua;
     });
     ["fHD", "fSoHD", "fNgayHD"].forEach((i) => { $(i).disabled = !duocHD(); });
@@ -831,6 +853,11 @@
     const den = parseInt($("fNhay").value, 10);
     if (!dangMo || den === dangMo.chang) return;
     if (await luu({ chang: den })) moDon(dangMo); else $("fNhay").value = String(dangMo.chang);
+  });
+  $("kMauDoi").addEventListener("change", async (e) => {
+    if (!dangMo) return; const co = e.target.checked; e.target.disabled = true; $("loiDon").textContent = "";
+    try { dangMo = await tickMauDoi(dangMo.id, co); ve(); } catch (err) { e.target.checked = !co; $("loiDon").textContent = loiDe(err); }
+    e.target.disabled = false; $("chuMauDoi").textContent = chuMauDoi(dangMo);
   });
   $("nutTao").addEventListener("click", () => moDon(null));
   $("nutTai").addEventListener("click", taiLai);
