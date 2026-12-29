@@ -24,7 +24,7 @@
       const doanhThu = !coTien ? null : Math.round(vat === "da_gom" ? gia * sl / (1 + ts / 100) : gia * sl);
       const tong = !coTien ? null : vat === "da_gom" ? Math.round(gia * sl) : vat === "chua_gom" ? doanhThu + Math.round(doanhThu * ts / 100) : doanhThu;
       const k = khachCua(d.ten_khach), tra = cong(thu[d.id] || [], "so_tien"), daThu = d.da_thu_du ? Math.max(tra, tong || 0) : tra;
-      const trongDauKy = !!(daGiao && k && k.ngay_dau_ky && ngayGiao < k.ngay_dau_ky); // đã nằm trong nợ đầu kỳ, không tính hai lần
+      const trongDauKy = !!((p.thong_tin || {}).trong_dau_ky || (daGiao && k && k.ngay_dau_ky && ngayGiao < k.ngay_dau_ky)); // đã nằm trong nợ đầu kỳ (kể cả đơn ghi nợ trước khi giao), không tính hai lần
       const con = trongDauKy ? 0 : d.da_thu_du ? 0 : tong == null ? null : tong - daThu;
       const tuoi = daGiao ? cachNgay(ngayGiao, S.homNay) : null, han = k ? k.han_no_ngay : 15;
       return { d, gia, vat, sl, doanhThu, tong, daThu, con, daGiao, ngayGiao, tuoi, khoaKhach: k ? khoa(k.ten) : khoa(d.ten_khach), tenKhach: k ? k.ten : d.ten_khach, trongDauKy, phieuThu: thu[d.id] || [],
