@@ -1,8 +1,9 @@
 // KHO THÀNH PHẨM + KHO THANH LÝ và 3 phiếu theo mẫu của Sếp. Bot Zalo và trang /kho-tp/ dùng chung file này.
+// QC bàn giao → phiếu nhập "chờ nhận", chưa tính vào kho → Hành chính tổng hợp đếm: đủ thì vào kho, thiếu thì đứng ngoài (Sếp dặn 29/12/2026).
 // Nhập: QC, Kho, Quản lý. Hàng đạt → kho thành phẩm; hàng không đạt, không sửa được → kho thanh lý.
 // Xuất và bàn giao: Sale, Kho, Quản lý. Biên bản bàn giao luôn lấy số từ một phiếu xuất, không gõ lại.
 const crypto = require("crypto");
-const { db } = require("./_db");
+const { db } = require("./_db"), { goi } = require("./_zalo");
 const { maHang } = require("./_bang-gia");
 const { bangTinh, bienBan, taLoi } = require("./_phieu-file");
 
@@ -17,14 +18,16 @@ const VAI = { lap_phieu: "Người lập phiếu", qc_giao: "Người giao hàng
 const baoLoi = (s) => { throw new Error("KHO: " + s); };
 const chuanSize = (s) => { const v = String(s || "").toUpperCase().replace(/\s/g, ""); return /^X{2,5}L$/.test(v) ? v.length - 1 + "XL" : v || "FREE"; };
 
+const laHCNS = (g) => /hcns|hành chính|nhân sự/.test(String(g.chuc_vu || "").normalize("NFC").toLowerCase()) || /^HCNS/i.test(g.ma_nv || "");
 // Cùng thứ tự với hàm ghe_toi() trong supabase/03
 function quyen(g) {
-  const cv = String(g.chuc_vu || "").normalize("NFC").toLowerCase(), co = (t) => cv.includes(t), n = { nhap: false, xuat: false, tai: false, ql: false };
+  const cv = String(g.chuc_vu || "").normalize("NFC").toLowerCase(), co = (t) => cv.includes(t), n = { nhap: false, xuat: false, tai: false, ql: false, nhan: false };
   if (g.trang_thai !== "dang_lam") return n;
-  if (g.vai_tro === "admin") return { nhap: true, xuat: true, tai: true, ql: true };
-  // Kế toán và Hành chính tổng hợp (người đếm, ký ô Thủ kho): chỉ xem + tải, kể cả khi vai trò là Quản lý (Sếp chốt 29/12/2026)
-  if (co("kế toán") || co("hcns") || co("hành chính") || co("nhân sự") || /^HCNS/i.test(g.ma_nv || "")) return { ...n, tai: true };
-  if (g.vai_tro === "quan_ly") return { nhap: true, xuat: true, tai: true, ql: true };
+  if (g.vai_tro === "admin") return { nhap: true, xuat: true, tai: true, ql: true, nhan: true };
+  if (co("kế toán")) return { ...n, tai: true };
+  // Hành chính tổng hợp: đếm và xác nhận hàng QC bàn giao; không lập phiếu nhập, không xuất, kể cả khi vai trò là Quản lý
+  if (laHCNS(g)) return { ...n, tai: true, nhan: true };
+  if (g.vai_tro === "quan_ly") return { nhap: true, xuat: true, tai: true, ql: true, nhan: true };
   if (co("sale")) return { ...n, xuat: true, tai: true };
   if (co("may mẫu") || co("rập") || co("điều phối")) return n;
   if (co("qc")) return { ...n, nhap: true, tai: true };
@@ -41,7 +44,7 @@ async function tinhHinh(ma) {
   const dat = ((p && p.chi_tiet) || []).filter((c) => c.so_luong > 0).map((c) => ({ mau: String(c.mau || "").trim(), size: chuanSize(c.size), so_luong: Math.round(c.so_luong) }));
   return { don, dat, ton, qcDat: cong(qc.map((x) => x.so_dat || 0)), mau: [...new Set([...dat, ...ton].map((x) => x.mau))] };
 }
-const conNhap = (t) => t.dat.map((c) => ({ ...c, kho: "thanh_pham", so_luong: c.so_luong - cong(t.ton.filter((x) => x.kho === "thanh_pham" && gon(x.mau) === gon(c.mau) && x.size === c.size).map((x) => x.nhap)) })).filter((c) => c.so_luong > 0);
+const conNhap = (t) => t.dat.map((c) => ({ ...c, kho: "thanh_pham", so_luong: c.so_luong - cong(t.ton.filter((x) => x.kho === "thanh_pham" && gon(x.mau) === gon(c.mau) && x.size === c.size).map((x) => x.nhap + (x.cho || 0))) })).filter((c) => c.so_luong > 0);
 const conXuat = (t, kho) => t.ton.filter((x) => x.kho === kho && x.ton > 0).map((x) => ({ mau: x.mau, size: x.size, kho, so_luong: x.ton }));
 
 // Đọc "đen 5S 5M, vàng 42 5S 4M lỗi 1M". Có chỗ nào không hiểu thì hỏi lại, không đoán.
@@ -77,11 +80,30 @@ async function lapPhieu(loai, ds, tt, ma) {
   const dong = ds.flatMap((x) => x.dong.map((c) => ({ don_id: x.t.don.id, ...c })));
   if (!dong.length) baoLoi("Phiếu chưa có số lượng nào.");
   const canh = loai !== "nhap" ? [] : ds.flatMap(({ t, dong }) => {
-    const dat = cong(t.dat.map((c) => c.so_luong)) || t.don.so_luong || 0, tp = cong(dong.filter((c) => c.kho === "thanh_pham").map((c) => c.so_luong)) + cong(t.ton.filter((x) => x.kho === "thanh_pham").map((x) => x.nhap));
+    const dat = cong(t.dat.map((c) => c.so_luong)) || t.don.so_luong || 0, tp = cong(dong.filter((c) => c.kho === "thanh_pham").map((c) => c.so_luong)) + cong(t.ton.filter((x) => x.kho === "thanh_pham").map((x) => x.nhap + (x.cho || 0)));
     return [dat && tp > dat && t.don.ma_don + ": hàng đạt đã nhập " + tp + " cái, nhiều hơn khách đặt " + dat + ".", t.qcDat < tp && t.don.ma_don + ": sổ QC mới ghi đạt " + t.qcDat + " cái, ít hơn số đã nhập " + tp + "."].filter(Boolean);
   });
   const p = await db("rpc/lap_phieu_tp", { method: "POST", body: { p_loai: loai, p_ma: ma, p_khach: khach.join(", "), p_tt: tt || {}, p_dong: dong } });
-  return { p: Array.isArray(p) ? p[0] : p, canh };
+  const kq = Array.isArray(p) ? p[0] : p;
+  if (loai === "nhap") await nhanToi((g) => laHCNS(g), ma + " vừa bàn giao hàng, phiếu " + kq.so + "\n" + ds.map((x) => tomDon(x.t.don) + "\n" + taDong(x.dong)).join("\n") + "\nĐếm hàng thật rồi nhắn:\n• Đủ: nhận đủ " + kq.so + "\n• Thiếu: thiếu " + kq.so + " đen 1S, đỏ 2M");
+  return { p: kq, canh };
+}
+
+// Nhắn Zalo cho các ghế đang làm thoả điều kiện. Gửi không được thì thôi, không làm hỏng việc lập phiếu.
+async function nhanToi(loc, chu) {
+  try {
+    const [ghe, lk] = await Promise.all([db("nhan_vien?select=ma_nv,chuc_vu&trang_thai=eq.dang_lam"), db("zalo_lien_ket?select=zalo_id,ma_nv")]);
+    const ma = ghe.filter(loc).map((g) => g.ma_nv);
+    await Promise.all(lk.filter((l) => ma.includes(l.ma_nv)).map((l) => goi("sendMessage", { chat_id: l.zalo_id, text: chu.slice(0, 1900) })));
+  } catch (err) { console.error("PHIEU NHAN TIN LOI", err.message); }
+}
+const tomDon = (d) => "• " + [d.ma_don, d.san_pham, d.ten_khach].filter(Boolean).join(" · ");
+
+// ket: "du" → vào kho; "thieu" → ghi thiếu gì, chưa vào kho. Báo lại người bàn giao.
+async function xacNhan(so, ma, ket, thieu) {
+  const r = await db("rpc/xac_nhan_phieu_tp", { method: "POST", body: { p_so: so, p_ma: ma, p_ket: ket, p_thieu: thieu || null } }), p = Array.isArray(r) ? r[0] : r;
+  await nhanToi((g) => g.ma_nv === p.nguoi_ma, ket === "du" ? "✅ " + so + ": " + ma + " đã đếm đủ, hàng đã vào kho." : "⚠ " + so + ": " + ma + " đếm thiếu " + p.thieu_gi + ". Hàng CHƯA vào kho.\nTìm đủ thì đưa bù để đếm lại. Không còn hàng bù thì nhắn: huỷ " + so + ", rồi nhập kho lại đúng số thật.");
+  return p;
 }
 
 async function layPhieu(so) {
@@ -154,6 +176,26 @@ async function lenhPhieu(text, ghe, ma) {
   try { return await xuLyLenh(text.normalize("NFC").trim(), ghe, ma); }
   catch (err) { const l = loiGon(err); if (l) return "⚠ " + l; throw err; }
 }
+// "nhận đủ NKTP-…", "NKTP-… đủ", "thiếu NKTP-… đen 1S, đỏ 2M"; ghi mã đơn DH… cũng được khi đơn chỉ có một phiếu chờ
+async function lenhXacNhan(text, g, Q, ma) {
+  const c = [...g.matchAll(/(?<![a-z0-9])(?:nktp|dh)-?\d{6}-\d+/g)]; if (c.length !== 1) return null;
+  const ref = c[0][0].toUpperCase(), tuPhieu = ref.startsWith("NKTP"), truoc = text.slice(0, c[0].index), sau = text.slice(c[0].index + ref.length), con = (thuong(truoc) + " " + thuong(sau)).replace(/[.!,:\s]+/g, " ").trim();
+  const coThieu = tuPhieu ? /(?<![a-z])thieu(?![a-z])/.test(con) : /^(?:hang\s+)?thieu\s*:?\s*(?:don\s+)?$/.test(thuong(truoc)) || /^[\s:,]*thieu(?![a-z])/.test(thuong(sau)) && !truoc.trim();
+  const coDu = !coThieu && /^(?:(?:da|xac|nhan|du|dung|hang|kho|phieu|don|roi|ok)\s?)+$/.test(con) && /(?<![a-z])(?:nhan|du|dung)(?![a-z])/.test(con);
+  if (!coThieu && !coDu) return null;
+  if (!Q.nhan) return tuPhieu ? "Ghế " + ma + " không xác nhận nhập kho được. Việc này của Hành chính tổng hợp." : null;
+  let so = ref;
+  if (!tuPhieu) {
+    const r = await db("phieu_tp?select=so,phieu_tp_dong!inner(don_hang!inner(ma_don))&loai=eq.nhap&huy_luc=is.null&xac_nhan=in.(cho,thieu)&phieu_tp_dong.don_hang.ma_don=eq." + ref + "&order=id");
+    if (!r.length) return Q.ql ? null : "Đơn " + ref + " không có phiếu nào đang chờ nhận.";
+    if (r.length > 1) return "Đơn " + ref + " có " + r.length + " phiếu chờ: " + r.map((x) => x.so).join(", ") + ". Nhắn theo số phiếu giúp bot.";
+    so = r[0].so;
+  }
+  if (coDu) { await xacNhan(so, ma, "du"); return "✅ Đã xác nhận đủ. Hàng của " + so + " đã vào kho.\nKý ô Thủ kho trên phiếu: " + duongTai(so); }
+  const gi = (truoc + " " + sau).normalize("NFC").replace(/(?<!\p{L})(xác nhận|nhận|hàng|phiếu|đơn|thiếu)(?!\p{L})/giu, " ").replace(/^[\s:,.\-]+|[\s:,.\-]+$/g, "").replace(/\s+/g, " ");
+  if (!/\d/.test(gi)) return "Ghi rõ thiếu màu nào, size nào, mấy cái. Ví dụ:\nthiếu " + so + " đen 1S, đỏ 2M";
+  await xacNhan(so, ma, "thieu", gi); return "Đã ghi " + so + " THIẾU: " + gi + ".\nHàng chưa vào kho, bot đã báo người bàn giao.\nQC bù đủ thì nhắn: nhận đủ " + so;
+}
 async function xuLyLenh(text, ghe, ma) {
   const g = thuong(text), Q = quyen(ghe), sach = g.replace(/[.!?\s"]+$/, "");
   let m = sach.match(/^nguoi ky\s+(lap phieu|qc|giao hang|thu kho|sale|nhan hang|giam doc)\s*:/);
@@ -171,6 +213,12 @@ async function xuLyLenh(text, ghe, ma) {
     if (!Q.tai) return "Ghế " + ma + " không lấy được phiếu kho.";
     const p = await layPhieu(so); return p.huy_luc ? "Phiếu " + so + " đã huỷ." : TEN[loai] + " " + so + "\nTải file: " + duongTai(so);
   }
+  if (/^(?:(?:hang|phieu|kho)\s+)*cho\s+(?:nhan|xac nhan)(?:\s+(?:kho|hang))?$/.test(sach)) {
+    if (!Q.tai) return "Ghế " + ma + " không xem được kho thành phẩm.";
+    const r = await db("phieu_tp?select=so,ten_khach,xac_nhan,thieu_gi,nguoi_ma,phieu_tp_dong(so_luong)&loai=eq.nhap&huy_luc=is.null&xac_nhan=in.(cho,thieu)&order=id&limit=30");
+    return r.length ? "HÀNG QC BÀN GIAO, CHƯA VÀO KHO\n" + r.map((p) => "• " + p.so + " · " + p.ten_khach + " · " + cong(p.phieu_tp_dong.map((d) => d.so_luong)) + " cái · " + p.nguoi_ma + (p.xac_nhan === "thieu" ? " · THIẾU " + p.thieu_gi : "")).join("\n") : "Không có hàng nào chờ nhận.";
+  }
+  const xn = await lenhXacNhan(text, g, Q, ma); if (xn) return xn;
   m = sach.match(/^(?:xem\s+)?(?:ton\s+)?kho\s+(thanh pham|thanh ly|tp|tl)$|^ton\s+(thanh pham|thanh ly)$/);
   if (m) {
     if (!Q.tai) return "Ghế " + ma + " không xem được kho thành phẩm.";
@@ -216,7 +264,7 @@ async function xuLyLenh(text, ghe, ma) {
     if (ds.some((x) => x.t.don.id === t.don.id)) baoLoi("Đơn " + maDon + " ghi hai lần trong một tin.");
     let dong;
     if (chu && !du) dong = docDong(chu, t, kho);
-    else if (viec === "xuat") { dong = conXuat(t, kho); if (!dong.length) baoLoi("Đơn " + maDon + " không còn hàng trong kho " + TEN_KHO[kho] + "."); }
+    else if (viec === "xuat") { dong = conXuat(t, kho); if (!dong.length && t.ton.some((x) => x.kho === kho && x.cho > 0)) baoLoi("Đơn " + maDon + " có hàng QC đã bàn giao nhưng Hành chính tổng hợp chưa xác nhận đủ, chưa xuất được."); if (!dong.length) baoLoi("Đơn " + maDon + " không còn hàng trong kho " + TEN_KHO[kho] + "."); }
     else {
       if (!t.dat.length) baoLoi("Đơn " + maDon + " chưa có số theo màu và size trên hệ thống. Ghi đủ giúp bot: nhập kho " + maDon + " đen 5S 5M, đỏ 5S");
       dong = conNhap(t); if (!dong.length) baoLoi("Đơn " + maDon + " đã nhập đủ số khách đặt.");
@@ -225,8 +273,8 @@ async function xuLyLenh(text, ghe, ma) {
     ds.push({ t, dong });
   }
   const { p, canh } = await lapPhieu(viec, ds, tt, ma), tat = ds.flatMap((x) => x.dong), so = (k) => cong(tat.filter((c) => c.kho === k).map((c) => c.so_luong));
-  return TEN[viec] + " " + p.so + " · đã ghi sổ kho\n" + ds.map((x) => "• " + [x.t.don.ma_don, x.t.don.san_pham, x.t.don.ten_khach].filter(Boolean).join(" · ") + "\n" + taDong(x.dong)).join("\n") +
-    (viec === "nhap" ? "\nVào kho thành phẩm: " + so("thanh_pham") + " cái · kho thanh lý: " + so("thanh_ly") + " cái" : "\nXuất khỏi kho " + TEN_KHO[kho] + ": " + so(kho) + " cái") +
+  return TEN[viec] + " " + p.so + (viec === "nhap" ? " · CHỜ XÁC NHẬN" : " · đã ghi sổ kho") + "\n" + ds.map((x) => "• " + [x.t.don.ma_don, x.t.don.san_pham, x.t.don.ten_khach].filter(Boolean).join(" · ") + "\n" + taDong(x.dong)).join("\n") +
+    (viec === "nhap" ? "\nHàng đạt: " + so("thanh_pham") + " cái · thanh lý: " + so("thanh_ly") + " cái\nChưa tính vào kho. Đưa hàng cho Hành chính tổng hợp đếm, xác nhận đủ thì mới vào kho." : "\nXuất khỏi kho " + TEN_KHO[kho] + ": " + so(kho) + " cái") +
     canh.map((c) => "\n⚠ " + c).join("") + "\nTải file: " + duongTai(p.so) + (viec === "xuat" && kho === "thanh_pham" ? "\nRa biên bản: bàn giao " + p.so + " kiện 3 shipper: tên" : "") + "\nSai thì nhắn: huỷ " + p.so;
 }
-module.exports = { quyen, tinhHinh, conNhap, conXuat, lapPhieu, lapBienBan, huy, taoFile, duongTai, dungKy, lenhPhieu, loiGon, chuanSize, docDong };
+module.exports = { quyen, tinhHinh, conNhap, conXuat, lapPhieu, lapBienBan, huy, xacNhan, taoFile, duongTai, dungKy, lenhPhieu, loiGon, chuanSize, docDong };

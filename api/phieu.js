@@ -25,6 +25,7 @@ module.exports = async (req, res) => {
     }
     if (b.viec === "tai") return RE_SO.test(b.so || "") ? res.status(200).json({ link: P.duongTai(b.so) }) : res.status(400).json({ loi: "Số phiếu không đúng." });
     if (b.viec === "huy") { if (!RE_SO.test(b.so || "")) return res.status(400).json({ loi: "Số phiếu không đúng." }); if (!(b.so.startsWith("NKTP") ? Q.nhap : Q.xuat)) return cam(); return res.status(200).json({ bao: await P.huy(b.so, ghe.ma_nv, Q.ql) }); }
+    if (b.viec === "xac_nhan") { if (!Q.nhan) return cam(); if (!/^NKTP-/.test(b.so || "") || !RE_SO.test(b.so) || !["du", "thieu"].includes(b.ket)) return res.status(400).json({ loi: "Chọn phiếu và bấm Đủ hoặc Thiếu." }); const p = await P.xacNhan(b.so, ghe.ma_nv, b.ket, String(b.thieu || "").trim().slice(0, 300)); return res.status(200).json({ so: p.so, xac_nhan: p.xac_nhan }); }
     const tt = {}; for (const k of ["kien", "shipper", "sdt", "dia_chi", "ghi_chu"]) if (b.tt && b.tt[k]) tt[k] = String(b.tt[k]).trim().slice(0, 200);
     if (b.viec === "ban_giao") { if (!Q.xuat) return cam(); if (!/^XKTP-/.test(b.so || "") || !RE_SO.test(b.so)) return res.status(400).json({ loi: "Chưa chọn phiếu xuất." }); const p = await P.lapBienBan(b.so, tt, ghe.ma_nv); return res.status(200).json({ so: p.so, link: P.duongTai(p.so) }); }
     if (!["nhap", "xuat"].includes(b.viec)) return res.status(400).json({ loi: "Không rõ việc cần làm." });

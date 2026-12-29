@@ -66,7 +66,7 @@
   </header>
   <main>
     <h1>Kho thành phẩm · Kho thanh lý</h1>
-    <p class="ghichu">QC kiểm xong nhập ở đây: <b>hàng đạt</b> vào kho thành phẩm để Sale giao khách, <b>hàng không đạt, không sửa được</b> vào kho thanh lý. Hàng còn sửa được thì trả lại vệ tinh, chưa nhập.</p>
+    <p class="ghichu">QC kiểm xong lập phiếu bàn giao ở đây: <b>hàng đạt</b> và <b>hàng không đạt, không sửa được</b> (thanh lý). Hành chính tổng hợp đếm lại: <b>đủ</b> thì hàng mới vào kho, <b>thiếu</b> thì ghi thiếu gì và hàng chờ bên ngoài. Hàng còn sửa được thì trả lại vệ tinh, chưa nhập.</p>
     <div class="tom" id="tom"></div>
     <div class="tab" id="tab"></div>
     <p class="loi" id="loiChung"></p>
@@ -91,7 +91,11 @@
       async toi(id) { return tra(await sb.from("nhan_vien").select("ho_ten, trang_thai").eq("id", id).maybeSingle()); },
       dsDon: () => het(() => sb.from("don_hang").select("id, ma_don, ten_khach, san_pham, so_luong, chang").order("tao_luc", { ascending: false }).order("id")),
       dsTon: () => het(() => sb.from("ton_tp").select("*").order("don_id").order("mau").order("size").order("kho")),
-      async dsPhieu() { return tra(await sb.from("phieu_tp").select("*, phieu_tp_dong(don_id, kho, so_luong)").order("id", { ascending: false }).limit(200)); },
+      async dsPhieu() {
+        const lay = () => sb.from("phieu_tp").select("*, phieu_tp_dong(don_id, mau, size, kho, so_luong)").order("id", { ascending: false });
+        const [moi, cho] = (await Promise.all([lay().limit(200), lay().in("xac_nhan", ["cho", "thieu"]).is("huy_luc", null)])).map(tra);
+        return [...moi, ...cho.filter((c) => !moi.some((m) => m.id === c.id))];
+      },
       async goi(body) {
         const s = await this.phien(); if (!s) { location.href = "/"; throw new Error("Đăng nhập lại giúp em."); }
         const r = await fetch("/api/phieu", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + s.access_token }, body: JSON.stringify(body) }), d = await r.json().catch(() => ({}));
@@ -100,18 +104,19 @@
     };
   }
   function dbThu() {
-    const G = (TS.get("ghe") || "QC").toLowerCase(), XEM = ["hcns", "kt"].includes(G), Q = { nhap: !XEM && G !== "sale", xuat: !XEM && G !== "qc", tai: true };
+    const G = (TS.get("ghe") || "QC").toLowerCase(), XEM = ["hcns", "kt"].includes(G), Q = { nhap: !XEM && G !== "sale", xuat: !XEM && G !== "qc", tai: true, nhan: ["hcns", "ql"].includes(G) };
     const don = [{ id: "d1", ma_don: "DH-001", ten_khach: "Shop mẫu A", san_pham: "MAU001 · Set corset", so_luong: 30, chang: 8 }, { id: "d2", ma_don: "DH-002", ten_khach: "Shop mẫu B", san_pham: "MAU002 · Đầm lụa", so_luong: 20, chang: 8 }];
-    const dat = { d1: [["Đen", "S", 10], ["Đen", "M", 10], ["Vàng 42", "S", 5], ["Vàng 42", "2XL", 5]], d2: [["Kem", "S", 10], ["Kem", "M", 10]] }, phieu = []; let n = 0;
-    const ton = () => { const m = {}; phieu.filter((p) => !p.huy_luc && p.loai !== "ban_giao").forEach((p) => p.phieu_tp_dong.forEach((c) => { const k = [c.don_id, c.mau, c.size, c.kho].join("|"), x = m[k] = m[k] || { don_id: c.don_id, mau: c.mau, size: c.size, kho: c.kho, nhap: 0, xuat: 0, ton: 0 }; x[p.loai] += c.so_luong; x.ton = x.nhap - x.xuat; })); return Object.values(m); };
+    const dat = { d1: [["Đen", "S", 10], ["Đen", "M", 10], ["Vàng 42", "S", 5], ["Vàng 42", "2XL", 5]], d2: [["Kem", "S", 10], ["Kem", "M", 10]] }, phieu = [{ id: 1, so: "NKTP-261226-01", loai: "nhap", ngay: "2026-12-26", ten_khach: "Shop mẫu A", nguoi_ma: "QC01", xac_nhan: "cho", thong_tin: {}, phieu_tp_dong: [{ don_id: "d1", mau: "Đen", size: "S", kho: "thanh_pham", so_luong: 9 }, { don_id: "d1", mau: "Đen", size: "S", kho: "thanh_ly", so_luong: 1 }] }]; let n = 1;
+    const ton = () => { const m = {}; phieu.filter((p) => !p.huy_luc && p.loai !== "ban_giao").forEach((p) => p.phieu_tp_dong.forEach((c) => { const k = [c.don_id, c.mau, c.size, c.kho].join("|"), x = m[k] = m[k] || { don_id: c.don_id, mau: c.mau, size: c.size, kho: c.kho, nhap: 0, xuat: 0, ton: 0, cho: 0 }; x[p.loai === "nhap" && p.xac_nhan !== "du" ? "cho" : p.loai] += c.so_luong; x.ton = x.nhap - x.xuat; })); return Object.values(m); };
     return { phien: async () => ({ user: { id: "u" } }), toi: async () => ({ ho_ten: "Ghế thử " + G.toUpperCase(), trang_thai: "dang_lam" }), dsDon: async () => don, dsTon: async () => ton(), dsPhieu: async () => [...phieu].reverse(),
       async goi(b) {
         if (b.viec === "quyen") return Q;
-        if (b.viec === "don") { const D = dat[b.don_id].map(([mau, size, so_luong]) => ({ mau, size, so_luong })), T = ton().filter((x) => x.don_id === b.don_id); return { dat: D, ton: T, qc_dat: 0, cho_nhap: D.map((c) => ({ ...c, so_luong: c.so_luong - cong(T.filter((x) => x.mau === c.mau && x.size === c.size && x.kho === "thanh_pham").map((x) => x.nhap)) })).filter((c) => c.so_luong > 0) }; }
+        if (b.viec === "don") { const D = dat[b.don_id].map(([mau, size, so_luong]) => ({ mau, size, so_luong })), T = ton().filter((x) => x.don_id === b.don_id); return { dat: D, ton: T, qc_dat: 0, cho_nhap: D.map((c) => ({ ...c, so_luong: c.so_luong - cong(T.filter((x) => x.mau === c.mau && x.size === c.size && x.kho === "thanh_pham").map((x) => x.nhap + x.cho)) })).filter((c) => c.so_luong > 0) }; }
         if (b.viec === "tai") throw new Error("Bản chạy thử không tạo file.");
         if (b.viec === "huy") { phieu.find((p) => p.so === b.so).huy_luc = "x"; return { bao: "Đã huỷ phiếu " + b.so + "." }; }
+        if (b.viec === "xac_nhan") { Object.assign(phieu.find((p) => p.so === b.so), { xac_nhan: b.ket, xac_nhan_ma: "HCNS01", thieu_gi: b.thieu }); return { so: b.so }; }
         const x = phieu.find((p) => p.so === b.so), so = { nhap: "NKTP", xuat: "XKTP", ban_giao: "BBTP" }[b.viec] + "-261226-0" + ++n;
-        phieu.push({ id: n, so, loai: b.viec, ngay: "2026-12-26", ten_khach: b.don_id ? don.find((d) => d.id === b.don_id).ten_khach : x.ten_khach, thong_tin: { ...b.tt, tu_phieu: b.so }, phieu_tp_dong: b.dong ? b.dong.map((c) => ({ ...c, don_id: b.don_id })) : x.phieu_tp_dong }); return { so, canh: [] };
+        phieu.push({ id: n, so, loai: b.viec, ngay: "2026-12-26", ten_khach: b.don_id ? don.find((d) => d.id === b.don_id).ten_khach : x.ten_khach, nguoi_ma: "QC01", xac_nhan: b.viec === "nhap" ? "cho" : null, thong_tin: { ...b.tt, tu_phieu: b.so }, phieu_tp_dong: b.dong ? b.dong.map((c) => ({ ...c, don_id: b.don_id })) : x.phieu_tp_dong }); return { so, canh: [] };
       } };
   }
 
@@ -120,30 +125,39 @@
   const maDo = (sp) => { const i = String(sp || "").indexOf(" · "); return i < 0 ? '<b class="masp">' + esc(sp) + "</b>" : '<b class="masp">' + esc(sp.slice(0, i)) + "</b>" + esc(sp.slice(i)); };
   const tenDon = (d) => d ? "<b>" + esc(d.ma_don) + "</b> · " + maDo(d.san_pham) + " · " + esc(d.ten_khach) : "Đơn đã xoá";
 
+  const choNhan = () => phieu.filter((p) => p.loai === "nhap" && !p.huy_luc && ["cho", "thieu"].includes(p.xac_nhan));
   function veKhung() {
+    const soCho = choNhan().length;
     const t = (k) => cong(ton.filter((x) => x.kho === k).map((x) => x.ton)), xong = new Set(phieu.filter((p) => p.loai === "ban_giao" && !p.huy_luc).map((p) => p.thong_tin.tu_phieu));
-    $("tom").innerHTML = '<div class="o"><span>Kho thành phẩm, Sale giao được</span><b>' + t("thanh_pham") + ' cái</b></div><div class="o do"><span>Kho thanh lý</span><b>' + t("thanh_ly") + ' cái</b></div><div class="o"><span>Đã xuất, chưa có biên bản</span><b>' + phieu.filter((p) => p.loai === "xuat" && !p.huy_luc && !xong.has(p.so) && p.phieu_tp_dong.some((c) => c.kho === "thanh_pham")).length + " phiếu</b></div>";
-    const ds = [Q.nhap && ["nhap", "QC nhập kho"], ["thanh_pham", "Kho thành phẩm"], ["thanh_ly", "Kho thanh lý"], Q.xuat && ["xuat", "Xuất kho"], ["phieu", "Phiếu đã lập"]].filter(Boolean);
+    $("tom").innerHTML = '<div class="o"><span>Kho thành phẩm, Sale giao được</span><b>' + t("thanh_pham") + ' cái</b></div><div class="o do"><span>Kho thanh lý</span><b>' + t("thanh_ly") + ' cái</b></div><div class="o' + (soCho ? " do" : "") + '"><span>QC bàn giao, chờ xác nhận</span><b>' + soCho + ' phiếu</b></div><div class="o"><span>Đã xuất, chưa có biên bản</span><b>' + phieu.filter((p) => p.loai === "xuat" && !p.huy_luc && !xong.has(p.so) && p.phieu_tp_dong.some((c) => c.kho === "thanh_pham")).length + " phiếu</b></div>";
+    const ds = [Q.nhan && !Q.nhap && ["cho", "Chờ nhận (" + soCho + ")"], Q.nhap && ["nhap", "QC bàn giao"], !(Q.nhan && !Q.nhap) && ["cho", "Chờ nhận (" + soCho + ")"], ["thanh_pham", "Kho thành phẩm"], ["thanh_ly", "Kho thanh lý"], Q.xuat && ["xuat", "Xuất kho"], ["phieu", "Phiếu đã lập"]].filter(Boolean);
     if (!ds.some((x) => x[0] === tab)) tab = ds[0][0];
     $("tab").innerHTML = ds.map(([k, n]) => '<button type="button" data-t="' + k + '" class="' + (k === tab ? "chon" : "") + '">' + n + "</button>").join("");
-    ({ nhap: veLap, xuat: veLap, thanh_pham: veKho, thanh_ly: veKho, phieu: vePhieu })[tab]();
+    ({ cho: veCho, nhap: veLap, xuat: veLap, thanh_pham: veKho, thanh_ly: veKho, phieu: vePhieu })[tab]();
   }
   function veKho() {
     const ds = ton.filter((x) => x.kho === tab && x.ton > 0), ids = [...new Set(ds.map((x) => x.don_id))];
     const size = [...new Set(["S", "M", "L", ...ds.map((x) => x.size)])].sort((a, b) => vt(a) - vt(b));
-    $("vung").innerHTML = '<div class="khung">' + (!ids.length ? '<p class="ghichu">Kho đang trống.' + (tab === "thanh_pham" ? " QC nhập hàng đạt xong sẽ hiện ở đây." : "") + "</p>" : '<div class="cuon"><table><thead><tr><th>Đơn · sản phẩm · khách</th><th>Màu</th>' + size.map((s) => '<th class="so">' + esc(s) + "</th>").join("") + '<th class="so">Tổng</th></tr></thead><tbody>' +
+    $("vung").innerHTML = '<div class="khung">' + (!ids.length ? '<p class="ghichu">Kho đang trống.' + (tab === "thanh_pham" ? " Hàng hiện ở đây sau khi Hành chính tổng hợp xác nhận đủ." : "") + "</p>" : '<div class="cuon"><table><thead><tr><th>Đơn · sản phẩm · khách</th><th>Màu</th>' + size.map((s) => '<th class="so">' + esc(s) + "</th>").join("") + '<th class="so">Tổng</th></tr></thead><tbody>' +
       ids.map((id) => { const c = ds.filter((x) => x.don_id === id), mau = [...new Set(c.map((x) => x.mau))]; return mau.map((m, i) => { const h = c.filter((x) => x.mau === m); return "<tr>" + (i ? "" : '<td rowspan="' + mau.length + '">' + tenDon(don.find((d) => d.id === id)) + (Q.xuat ? '<br><button type="button" class="nut phu nho" data-xuat="' + id + '">Xuất kho</button>' : "") + "</td>") + "<td>" + esc(m || "Một màu") + "</td>" + size.map((s) => '<td class="so">' + (cong(h.filter((x) => x.size === s).map((x) => x.ton)) || "") + "</td>").join("") + '<td class="so"><b>' + cong(h.map((x) => x.ton)) + "</b></td></tr>"; }).join(""); }).join("") + "</tbody></table></div>") + "</div>";
+  }
+  function veCho() {
+    const ds = choNhan();
+    $("vung").innerHTML = '<div class="khung">' + (ds.map((p) => { const c = p.phieu_tp_dong || [], ids = [...new Set(c.map((x) => x.don_id))];
+      return '<div class="phieu" data-so="' + p.so + '"><div><b>' + p.so + "</b> · " + ngayVN(p.ngay) + " · " + esc(p.nguoi_ma) + " bàn giao " + (p.xac_nhan === "thieu" ? '<b class="am">· THIẾU ' + esc(p.thieu_gi) + "</b>" : "") + "<br>" +
+        ids.map((id) => tenDon(don.find((d) => d.id === id)) + "<br>" + c.filter((x) => x.don_id === id).sort((a, b) => a.mau.localeCompare(b.mau) || vt(a.size) - vt(b.size)).map((x) => esc(x.mau || "Một màu") + " " + esc(x.size) + ": <b>" + x.so_luong + "</b>" + (x.kho === "thanh_ly" ? ' <span class="am">(thanh lý)</span>' : "")).join(" · ")).join("<br>") + "<br><b>Tổng " + cong(c.map((x) => x.so_luong)) + " cái</b></div>" +
+        '<div class="hang"><button type="button" class="nut phu nho" data-tai="' + p.so + '">Tải phiếu</button>' + (Q.nhan ? '<button type="button" class="nut nho" data-du="' + p.so + '">Đủ, cho nhập kho</button><button type="button" class="nut phu nho" data-thieu="' + p.so + '">Thiếu</button>' : "") + (Q.nhap ? '<button type="button" class="nut phu nho" data-huy="' + p.so + '">Huỷ</button>' : "") + "</div></div>"; }).join("") || '<p class="ghichu">Không có hàng nào chờ nhận.</p>') + "</div>";
   }
   function vePhieu() {
     const co = new Map(phieu.filter((p) => p.loai === "ban_giao" && !p.huy_luc).map((p) => [p.thong_tin.tu_phieu, p.so]));
     $("vung").innerHTML = '<div class="khung">' + (phieu.map((p) => { const c = p.phieu_tp_dong || [], tl = cong(c.filter((x) => x.kho === "thanh_ly").map((x) => x.so_luong)), tp = cong(c.map((x) => x.so_luong)) - tl, ghi = p.loai === "nhap" ? Q.nhap : Q.xuat;
-      return '<div class="phieu' + (p.huy_luc ? " huy" : "") + '"><div><b>' + p.so + "</b> · " + TENLOAI[p.loai] + " · " + ngayVN(p.ngay) + (p.huy_luc ? " · ĐÃ HUỶ" : "") + '<br><span class="ghichu">' + esc(p.ten_khach) + " · " + [...new Set(c.map((x) => x.don_id))].map((id) => esc((don.find((d) => d.id === id) || {}).ma_don || "?")).join(", ") + (tp ? " · " + tp + " cái thành phẩm" : "") + (tl ? " · " + tl + " cái thanh lý" : "") + (co.has(p.so) ? " · đã có biên bản " + co.get(p.so) : "") + "</span></div>" +
+      return '<div class="phieu' + (p.huy_luc ? " huy" : "") + '"><div><b>' + p.so + "</b> · " + TENLOAI[p.loai] + " · " + ngayVN(p.ngay) + (p.huy_luc ? " · ĐÃ HUỶ" : { cho: " · CHỜ XÁC NHẬN, chưa vào kho", thieu: " · THIẾU, chưa vào kho", du: " · " + esc(p.xac_nhan_ma) + " đã nhận đủ" }[p.xac_nhan] || "") + '<br><span class="ghichu">' + esc(p.ten_khach) + " · " + [...new Set(c.map((x) => x.don_id))].map((id) => esc((don.find((d) => d.id === id) || {}).ma_don || "?")).join(", ") + (tp ? " · " + tp + " cái thành phẩm" : "") + (tl ? " · " + tl + " cái thanh lý" : "") + (co.has(p.so) ? " · đã có biên bản " + co.get(p.so) : "") + "</span></div>" +
         (p.huy_luc ? "" : '<div class="hang"><button type="button" class="nut phu nho" data-tai="' + p.so + '">Tải phiếu</button>' + (p.loai === "xuat" && Q.xuat && tp && !co.has(p.so) ? '<button type="button" class="nut nho" data-bb="' + p.so + '">Lập biên bản bàn giao</button>' : "") + (ghi ? '<button type="button" class="nut phu nho" data-huy="' + p.so + '">Huỷ</button>' : "") + "</div>") + "</div>"; }).join("") || '<p class="ghichu">Chưa có phiếu nào.</p>') + "</div>";
   }
   function veLap() {
     const nhap = tab === "nhap", id = dang && dang.viec === tab ? dang.id : "", coTon = new Set(ton.filter((x) => x.ton > 0).map((x) => x.don_id));
     const ds = nhap ? don.filter((d) => (d.chang >= 6 && d.chang <= 10) || d.id === id) : don.filter((d) => coTon.has(d.id));
-    $("vung").innerHTML = '<div class="khung"><h2>' + (nhap ? "Nhập kho sau QC" : "Xuất kho") + '</h2><label class="ghichu">Đơn hàng<br><select id="cDon" style="width:100%;max-width:560px"><option value="">Chọn đơn' + (nhap ? " (từ Đã cắt tới Xuất cho Sale)" : " còn hàng trong kho") + "</option>" + ds.map((d) => '<option value="' + d.id + '"' + (d.id === id ? " selected" : "") + ">" + esc([d.ma_don, d.san_pham, d.ten_khach].filter(Boolean).join(" · ")) + "</option>").join("") + '</select></label><div id="bangSo"></div></div>';
+    $("vung").innerHTML = '<div class="khung"><h2>' + (nhap ? "QC bàn giao hàng vào kho" : "Xuất kho") + '</h2><label class="ghichu">Đơn hàng<br><select id="cDon" style="width:100%;max-width:560px"><option value="">Chọn đơn' + (nhap ? " (từ Đã cắt tới Xuất cho Sale)" : " còn hàng trong kho") + "</option>" + ds.map((d) => '<option value="' + d.id + '"' + (d.id === id ? " selected" : "") + ">" + esc([d.ma_don, d.san_pham, d.ten_khach].filter(Boolean).join(" · ")) + "</option>").join("") + '</select></label><div id="bangSo"></div></div>';
     if (id) veBang();
   }
   async function chonDon(id) { dang = id ? { viec: tab, id, kho: dang && dang.kho || "thanh_pham" } : null; if (!id) return veLap(); $("bangSo").innerHTML = '<p class="ghichu">Đang tải số của đơn…</p>'; try { const s = await db.goi({ viec: "don", don_id: id }); if (dang && dang.id === id) { dang.s = s; dang.them = []; veBang(); } } catch (e) { bao(e.message); } }
@@ -157,11 +171,11 @@
       '<div class="cuon"><table><thead><tr><th>Màu</th>' + (nhap ? "<th></th>" : "") + size.map((z) => '<th class="so">' + esc(z) + "</th>").join("") + "</tr></thead><tbody>" + mau.map((m) => nhap
         ? '<tr><td rowspan="2"><b>' + esc(m || "Một màu") + '</b></td><td class="du">Đạt</td>' + size.map((z) => '<td class="dat">' + o(m, z, "thanh_pham", so(s.cho_nhap, m, z, "so_luong")) + "</td>").join("") + '</tr><tr><td class="am">Không đạt</td>' + size.map((z) => '<td class="hong">' + o(m, z, "thanh_ly") + "</td>").join("") + "</tr>"
         : "<tr><td><b>" + esc(m || "Một màu") + "</b></td>" + size.map((z) => { const c = so(nguon, m, z, "ton"); return "<td>" + (c ? o(m, z, dang.kho, c) : "") + "</td>"; }).join("") + "</tr>").join("") + "</tbody></table></div>" +
-      '<div class="hang"><button type="button" class="nut phu nho" id="dienDu">' + (nhap ? "Đạt đủ hết" : "Lấy hết") + "</button>" + (nhap && !s.dat.length ? '<input id="mauMoi" placeholder="Tên màu" aria-label="Tên màu"><button type="button" class="nut phu nho" id="themMau">Thêm màu</button>' : "") + '</div><div class="tong" id="tongSo"></div><div class="hang"><button type="button" class="nut" id="ghi">' + (nhap ? "Nhập kho, ra phiếu" : "Xuất kho, ra phiếu") + "</button></div>";
+      '<div class="hang"><button type="button" class="nut phu nho" id="dienDu">' + (nhap ? "Đạt đủ hết" : "Lấy hết") + "</button>" + (nhap && !s.dat.length ? '<input id="mauMoi" placeholder="Tên màu" aria-label="Tên màu"><button type="button" class="nut phu nho" id="themMau">Thêm màu</button>' : "") + '</div><div class="tong" id="tongSo"></div><div class="hang"><button type="button" class="nut" id="ghi">' + (nhap ? "Bàn giao, chờ xác nhận" : "Xuất kho, ra phiếu") + "</button></div>";
     tinhTong();
   }
   const oSo = () => [...$("bangSo").querySelectorAll("input[data-z]")], layDong = () => oSo().filter((i) => Number(i.value) > 0).map((i) => ({ mau: i.dataset.m, size: i.dataset.z, kho: i.dataset.k, so_luong: Number(i.value) }));
-  function tinhTong() { const d = layDong(), t = (k) => cong(d.filter((x) => x.kho === k).map((x) => x.so_luong)); $("tongSo").innerHTML = dang.viec === "nhap" ? '<span class="du">Vào kho thành phẩm: ' + t("thanh_pham") + ' cái</span><span class="am">Vào kho thanh lý: ' + t("thanh_ly") + " cái</span>" : "<b>Xuất: " + cong(d.map((x) => x.so_luong)) + " cái</b>"; $("ghi").disabled = !d.length; }
+  function tinhTong() { const d = layDong(), t = (k) => cong(d.filter((x) => x.kho === k).map((x) => x.so_luong)); $("tongSo").innerHTML = dang.viec === "nhap" ? '<span class="du">Hàng đạt: ' + t("thanh_pham") + ' cái</span><span class="am">Thanh lý: ' + t("thanh_ly") + " cái</span>" : "<b>Xuất: " + cong(d.map((x) => x.so_luong)) + " cái</b>"; $("ghi").disabled = !d.length; }
   async function lam(nut, viec) { nut.disabled = true; $("loiChung").textContent = ""; try { await viec(); } catch (e) { $("loiChung").textContent = e.message; bao(e.message); } finally { nut.disabled = false; } }
   async function nap() { [don, ton, phieu] = await Promise.all([db.dsDon(), db.dsTon(), db.dsPhieu()]); veKhung(); }
   const taiVe = (link) => { if (link) location.href = link; };
@@ -175,6 +189,9 @@
     if (b.id === "dienDu") { oSo().forEach((i) => { if (i.max > 0) i.value = i.max; }); tinhTong(); }
     if (b.id === "themMau") { const m = $("mauMoi").value.trim(); if (m && !dang.them.includes(m)) { const cu = layDong(); dang.them.push(m); veBang(); oSo().forEach((i) => { const c = cu.find((y) => y.mau === i.dataset.m && y.size === i.dataset.z && y.kho === i.dataset.k); if (c) i.value = c.so_luong; }); tinhTong(); } }
     if (b.id === "ghi") lam(b, async () => { if (oSo().some((i) => !i.validity.valid && (dang.viec === "xuat" || Number(i.value) < 0 || i.validity.badInput || i.validity.stepMismatch))) throw new Error(dang.viec === "xuat" ? "Có ô ghi nhiều hơn số đang có trong kho." : "Số lượng phải là số nguyên."); const r = await db.goi({ viec: dang.viec, don_id: dang.id, dong: layDong() }); dang = null; await nap(); bao("Đã lập phiếu " + r.so); if (r.canh && r.canh.length) $("loiChung").textContent = "Lưu ý: " + r.canh.join(" "); taiVe(r.link); });
+    if (x.du && confirm("Đã đếm đủ hàng của phiếu " + x.du + "? Bấm OK là hàng vào kho.")) lam(b, async () => { await db.goi({ viec: "xac_nhan", so: x.du, ket: "du" }); await nap(); bao("Đã xác nhận đủ, hàng đã vào kho. Nhớ ký ô Thủ kho trên phiếu."); });
+    if (x.thieu) { const h = b.closest(".phieu"); if (h.querySelector("form")) return; h.insertAdjacentHTML("beforeend", '<form class="hang" style="width:100%"><label style="flex:1">Thiếu màu nào, size nào, mấy cái<input name="gi" required maxlength="300" pattern=".*[0-9].*" title="Ghi rõ số cái" placeholder="VD: đen 1S, đỏ 2M" style="width:100%"></label><button class="nut nho">Ghi thiếu</button></form>'); h.querySelector("input").focus();
+      h.querySelector("form").addEventListener("submit", (ev) => { ev.preventDefault(); lam(ev.submitter, async () => { await db.goi({ viec: "xac_nhan", so: x.thieu, ket: "thieu", thieu: ev.target.gi.value }); await nap(); bao("Đã ghi thiếu. Hàng chưa vào kho."); }); }); }
     if (x.tai) lam(b, async () => taiVe((await db.goi({ viec: "tai", so: x.tai })).link));
     if (x.huy && confirm("Huỷ phiếu " + x.huy + "? Số trong kho sẽ trở về như trước khi lập phiếu.")) lam(b, async () => { const r = await db.goi({ viec: "huy", so: x.huy }); await nap(); bao(r.bao); });
     if (x.bb) { const h = b.closest(".phieu"); if (h.querySelector("form")) return; h.insertAdjacentHTML("beforeend", '<form class="luoi" style="width:100%"><label>Số kiện<input name="kien" type="number" min="1"></label><label>Người vận chuyển<input name="shipper"></label><label>SĐT người vận chuyển<input name="sdt" inputmode="tel"></label><label>Địa chỉ giao (trống = lấy theo hợp đồng)<input name="dia_chi"></label><label>Ghi chú phát sinh<input name="ghi_chu"></label><div class="hang"><button class="nut nho">Lập và tải biên bản</button></div></form>');
