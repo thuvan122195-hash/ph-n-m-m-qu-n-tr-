@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="google" content="notranslate">
+<title>VAN-SILK – Xem đơn hàng của bạn</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--nen:#f6f1ea;--the:#fff;--chu:#2b2420;--phu:#75695f;--vien:#e6dcd0;--chinh:#8c2f39;--dam:#6f222b;--loi:#b3261e;--xanh:#2f6b4f}
+*{box-sizing:border-box}body{margin:0;background:var(--nen);color:var(--chu);font:15px/1.5 "Be Vietnam Pro",system-ui,sans-serif}button,input{font:inherit}.an{display:none!important}
+header{background:var(--the);border-bottom:1px solid var(--vien);padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.logo{font-family:"Playfair Display",serif;font-size:22px;letter-spacing:3px;color:var(--chinh);text-decoration:none}
+h1{font-size:22px;margin:0;text-wrap:balance}h2{font-size:16px;margin:0}.phu{color:var(--phu);font-size:13px;margin:0}
+.khung{background:var(--the);border:1px solid var(--vien);border-radius:12px;padding:16px;display:grid;gap:10px}
+.nut{border:0;border-radius:10px;padding:10px 16px;background:var(--chinh);color:#fff;font-weight:600;cursor:pointer;min-height:44px}.nut:hover{background:var(--dam)}.nut:disabled{opacity:.5}
+.nut.nhat{background:transparent;color:var(--chinh);border:1px solid var(--vien)}.nut.nhat:hover{background:#faf5ef}
+input{padding:10px 12px;border:1px solid var(--vien);border-radius:10px;min-width:0;width:100%;background:#fff;color:var(--chu)}:focus-visible{outline:2px solid var(--chinh);outline-offset:2px}
+.hang{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.loi{color:var(--loi);margin:0}.masp{color:var(--loi);font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:7px 8px;border-bottom:1px solid var(--vien);text-align:left}th{font-size:12px;color:var(--phu)}.so{text-align:right;font-variant-numeric:tabular-nums}.cuon{overflow-x:auto}
+.thu{background:#b3261e;color:#fff;padding:10px 16px;font-size:14px}
+main{max-width:760px;margin:0 auto;padding:20px 16px 48px;display:grid;gap:16px}
+#ma{font-size:18px;letter-spacing:.06em;text-transform:uppercase}
+.tom{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tom div{background:var(--the);border:1px solid var(--vien);border-radius:12px;padding:10px 12px}.tom span{display:block;font-size:12px;color:var(--phu)}.tom b{font-size:20px;font-variant-numeric:tabular-nums}
+.buoc{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}.buoc i{height:6px;border-radius:3px;background:var(--vien)}.buoc i.qua{background:var(--chinh)}.buoc.xong i{background:var(--xanh)}
+.tt{font-weight:700;color:var(--chinh)}.tt.xong{color:var(--xanh)}.dau{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}summary{cursor:pointer;color:var(--chinh);font-weight:600;min-height:32px}
+</style>
+</head>
+<body>
+<div id="thanhThu" class="thu an"><b>BẢN CHẠY THỬ.</b> Số ở đây là mẫu.</div>
+<header><span class="logo">VANSILK</span><button id="thoat" class="nut nhat an" type="button">Thoát</button></header>
+<main>
+  <form id="nhap" class="khung">
+    <h1>Xem đơn hàng của bạn</h1>
+    <p class="phu">Nhập mã khách hàng VAN-SILK đã gửi cho bạn.</p>
+    <label for="ma">Mã khách hàng</label>
+    <input id="ma" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="KH000-XXXX-XXXX" required>
+    <p id="loi" class="loi" role="alert"></p>
+    <button class="nut">Xem đơn hàng</button>
+  </form>
+  <section id="kq" class="an" style="display:grid;gap:16px"></section>
+</main>
+<script>
+(function () {
+  const $ = (i) => document.getElementById(i), THU = new URLSearchParams(location.search).has("thu");
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ngay = (s) => s ? s.slice(0, 10).split("-").reverse().join("/") : "", so = (n) => Number(n || 0).toLocaleString("vi-VN"), cong = (d) => d.reduce((a, b) => a + b, 0);
+  const TT = ["XXS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL"], vt = (s) => { const i = TT.indexOf(s); return i < 0 ? 99 : i; };
+  const nho = { doc: () => { try { return localStorage.getItem("ma_khach") || ""; } catch (e) { return ""; } }, ghi: (m) => { try { m ? localStorage.setItem("ma_khach", m) : localStorage.removeItem("ma_khach"); } catch (e) {} } };
+  const BUOC = ["Nhận đơn", "Làm mẫu", "Chuẩn bị sản xuất", "Đã cắt", "Đang may", "Kiểm hàng", "Sẵn sàng giao", "Đã giao"];
+  const MAU = { ten: "Shop mẫu A", buoc: BUOC, don: [
+    { ma_don: "DH-001", ma_hang: "MAU001", san_pham: "Đầm lụa", so_luong: 60, buoc: 4, ngay_dat: "2026-12-10", han_giao: "2027-01-08", da_xong: 0, da_giao: 0, chi_tiet: [{ mau: "Đỏ", size: "S", so_luong: 20 }, { mau: "Đỏ", size: "M", so_luong: 20 }, { mau: "Kem", size: "S", so_luong: 20 }] },
+    { ma_don: "DH-002", ma_hang: "MAU002", san_pham: "Áo hai dây", so_luong: 40, buoc: 7, ngay_dat: "2026-11-20", han_giao: "2026-12-20", da_xong: 40, da_giao: 40, chi_tiet: [] }] };
+  async function lay(ma) {
+    if (THU) { if (ma.toUpperCase() !== "THU") throw new Error("Bản chạy thử: nhập chữ THU."); return MAU; }
+    const r = await fetch("/api/khach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ viec: "xem", ma }) }), d = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(d.loi || "Chưa xem được, thử lại sau ít phút."); e.sai = r.status === 404; throw e; } return d;
+  }
+  function bang(c) {
+    if (!c.length) return "";
+    const mau = [...new Set(c.map((x) => x.mau))], size = [...new Set(c.map((x) => x.size))].sort((a, b) => vt(a) - vt(b)), t = (m, s) => cong(c.filter((x) => (m == null || x.mau === m) && (s == null || x.size === s)).map((x) => x.so_luong));
+    return '<details><summary>Màu và size</summary><div class="cuon"><table><thead><tr><th>Màu</th>' + size.map((s) => '<th class="so">' + esc(s || "Số lượng") + "</th>").join("") + '<th class="so">Tổng</th></tr></thead><tbody>' + mau.map((m) => "<tr><td>" + esc(m || "Một màu") + "</td>" + size.map((s) => '<td class="so">' + (t(m, s) || "") + "</td>").join("") + '<td class="so"><b>' + t(m) + "</b></td></tr>").join("") + "</tbody></table></div></details>";
+  }
+  function ve(d) {
+    const cuoi = d.buoc.length - 1, chay = d.don.filter((x) => x.buoc < cuoi);
+    $("kq").innerHTML = "<div><h1>" + esc(d.ten) + '</h1><p class="phu">Cập nhật lúc ' + new Date().toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }) + "</p></div>" +
+      '<div class="tom"><div><span>Tổng số đơn</span><b>' + d.don.length + "</b></div><div><span>Đơn đang làm</span><b>" + chay.length + "</b></div><div><span>Số cái đang làm</span><b>" + so(cong(chay.map((x) => x.so_luong))) + "</b></div></div>" +
+      ([...chay, ...d.don.filter((x) => x.buoc >= cuoi)].map((x) => { const xong = x.buoc >= cuoi; return '<article class="khung"><div class="dau"><h2>' + (x.ma_hang ? '<span class="masp">' + esc(x.ma_hang) + "</span> " : "") + esc(x.san_pham) + "</h2><b>" + so(x.so_luong) + ' cái</b></div><p class="phu">Đơn ' + esc(x.ma_don) + (x.han_giao ? " · " + (xong ? "Ngày hẹn giao " : "Dự kiến giao ") + ngay(x.han_giao) : "") + '</p><div class="buoc' + (xong ? " xong" : "") + '" aria-hidden="true">' + d.buoc.map((_, i) => '<i class="' + (i <= x.buoc ? "qua" : "") + '"></i>').join("") + '</div><div class="tt' + (xong ? " xong" : "") + '">' + esc(d.buoc[x.buoc]) + ' <span class="phu">(bước ' + (x.buoc + 1) + "/" + d.buoc.length + ")</span></div>" + (x.da_xong || x.da_giao ? '<p class="phu">' + [x.da_xong && "Đã xong " + so(x.da_xong) + " cái", x.da_giao && "Đã giao " + so(x.da_giao) + " cái"].filter(Boolean).join(" · ") + "</p>" : "") + bang(x.chi_tiet) + "</article>"; }).join("") || '<div class="khung"><p class="phu">Hiện chưa có đơn hàng nào.</p></div>');
+    $("nhap").classList.add("an"); $("kq").classList.remove("an"); $("thoat").classList.remove("an");
+  }
+  async function xem(ma) { const n = $("nhap").querySelector("button"); n.disabled = true; n.textContent = "Đang tìm đơn…"; $("loi").textContent = ""; try { ve(await lay(ma)); if (!THU) nho.ghi(ma); } catch (e) { if (e.sai) nho.ghi(""); $("loi").textContent = e.message; } finally { n.disabled = false; n.textContent = "Xem đơn hàng"; } }
+  $("nhap").addEventListener("submit", (e) => { e.preventDefault(); xem($("ma").value.trim()); });
+  $("thoat").addEventListener("click", () => { nho.ghi(""); $("ma").value = ""; $("kq").innerHTML = ""; $("kq").classList.add("an"); $("thoat").classList.add("an"); $("nhap").classList.remove("an"); $("ma").focus(); });
+  if (THU) $("thanhThu").classList.remove("an");
+  const tu = decodeURIComponent(location.hash.slice(1)) || (THU ? "" : nho.doc()); if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  if (tu) { $("ma").value = tu; xem(tu); }
+})();
+</script>
+</body>
+</html>

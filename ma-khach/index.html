@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="google" content="notranslate">
+<title>VANSILK – Mã khách hàng</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--nen:#f6f1ea;--the:#fff;--chu:#2b2420;--phu:#75695f;--vien:#e6dcd0;--chinh:#8c2f39;--dam:#6f222b;--loi:#b3261e;--xanh:#2f6b4f}
+*{box-sizing:border-box}body{margin:0;background:var(--nen);color:var(--chu);font:15px/1.5 "Be Vietnam Pro",system-ui,sans-serif}button,input{font:inherit}.an{display:none!important}
+header{background:var(--the);border-bottom:1px solid var(--vien);padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.logo{font-family:"Playfair Display",serif;font-size:22px;letter-spacing:3px;color:var(--chinh);text-decoration:none}
+h1{font-size:22px;margin:0;text-wrap:balance}h2{font-size:16px;margin:0}.phu{color:var(--phu);font-size:13px;margin:0}
+.khung{background:var(--the);border:1px solid var(--vien);border-radius:12px;padding:16px;display:grid;gap:10px}
+.nut{border:0;border-radius:10px;padding:10px 16px;background:var(--chinh);color:#fff;font-weight:600;cursor:pointer;min-height:44px}.nut:hover{background:var(--dam)}.nut:disabled{opacity:.5}
+.nut.nhat{background:transparent;color:var(--chinh);border:1px solid var(--vien)}.nut.nhat:hover{background:#faf5ef}
+input{padding:10px 12px;border:1px solid var(--vien);border-radius:10px;min-width:0;width:100%;background:#fff;color:var(--chu)}:focus-visible{outline:2px solid var(--chinh);outline-offset:2px}
+.hang{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.loi{color:var(--loi);margin:0}.masp{color:var(--loi);font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:7px 8px;border-bottom:1px solid var(--vien);text-align:left}th{font-size:12px;color:var(--phu)}.so{text-align:right;font-variant-numeric:tabular-nums}.cuon{overflow-x:auto}
+.thu{background:#b3261e;color:#fff;padding:10px 16px;font-size:14px}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 48px;display:grid;gap:14px}.ma{font-weight:700;letter-spacing:.04em;white-space:nowrap}.nut.be{padding:7px 12px;min-height:36px;font-size:13px}tr.khoa .ma{text-decoration:line-through;color:var(--phu)}
+.bao{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--chu);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9}
+</style>
+</head>
+<body>
+<div id="thanhThu" class="thu an"><b>BẢN CHẠY THỬ – KHÔNG LƯU.</b> Tên và mã ở đây là mẫu.</div>
+<header><a class="logo" href="/">VANSILK</a><a href="/khach/" target="_blank" rel="noopener" class="nut nhat" style="text-decoration:none">Mở trang của khách</a></header>
+<main>
+  <h1>Mã khách hàng</h1>
+  <p class="phu">Mỗi khách một mã riêng. Bấm <b>Chép tin nhắn</b> rồi dán vào Zalo của đúng khách đó. Khách chỉ thấy đơn của mình: sản phẩm, số lượng, tiến độ, ngày giao. Không thấy giá, công nợ, tên vệ tinh.</p>
+  <input id="tim" type="search" placeholder="Tìm tên khách hoặc mã" aria-label="Tìm tên khách hoặc mã">
+  <p id="loi" class="loi" role="alert"></p>
+  <div id="lac"></div>
+  <div class="khung"><div class="cuon"><table><thead><tr><th>Khách</th><th class="so">Số đơn</th><th>Mã</th><th>Khách xem lần cuối</th><th></th></tr></thead><tbody id="ds"></tbody></table></div></div>
+</main>
+<script>
+(function () {
+  const $ = (i) => document.getElementById(i), THU = new URLSearchParams(location.search).has("thu"), WEB = "https://ph-n-m-m-qu-n-tr-van-db91.vercel.app/khach/";
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])), gon = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+  const bao = (m) => { const e = document.createElement("div"); e.className = "bao"; e.setAttribute("role", "status"); e.textContent = m; document.body.appendChild(e); setTimeout(() => e.remove(), 4000); };
+  let sb = null, d = { khach: [], chua_khop: [] };
+  const mau = { khach: [{ id: "1", ten: "Shop mẫu A", ma: "KH901-AB2C-D3EF", khoa: false, so_don: 3, xem_luc: "2026-12-29T03:00:00Z", so_lan: 2 }, { id: "2", ten: "Shop mẫu B", ma: "KH902-GH4J-K5LM", khoa: false, so_don: 0, xem_luc: null, so_lan: 0 }], chua_khop: [{ ten: "Khách lạ", so_don: 1 }] };
+  async function goi(b) {
+    if (THU) { const k = mau.khach.find((x) => x.id === b.khach_id); if (b.viec === "khoa") k.khoa = b.khoa; if (b.viec === "doi") Object.assign(k, { ma: k.ma.slice(0, 6) + "NP6Q-R7ST", khoa: false, xem_luc: null }); return mau; }
+    const s = (await sb.auth.getSession()).data.session; if (!s) { location.href = "/"; throw new Error("Đăng nhập lại giúp em."); }
+    const r = await fetch("/api/khach", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + s.access_token }, body: JSON.stringify(b) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.loi || "Chưa làm được, thử lại sau ít phút."); return j;
+  }
+  function ve() {
+    const q = gon($("tim").value).trim(), ds = d.khach.filter((k) => !q || gon(k.ten + " " + k.ma).includes(q));
+    $("lac").innerHTML = d.chua_khop.length ? '<div class="khung"><h2>Tên trên đơn chưa khớp khách nào</h2><p class="phu">Các đơn này chưa khách nào xem được. Báo Sếp xác nhận tên đúng: ' + d.chua_khop.map((x) => "<b>" + esc(x.ten) + "</b> (" + x.so_don + " đơn)").join(", ") + ".</p></div>" : "";
+    $("ds").innerHTML = ds.map((k) => '<tr class="' + (k.khoa ? "khoa" : "") + '"><td><b>' + esc(k.ten) + '</b></td><td class="so">' + k.so_don + '</td><td class="ma">' + esc(k.ma) + "</td><td>" + (k.khoa ? '<span class="loi">Đã khoá</span>' : k.xem_luc ? new Date(k.xem_luc).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) + " · " + k.so_lan + " lần" : '<span class="phu">Chưa xem</span>') + '</td><td><div class="hang">' + (k.khoa ? "" : '<button type="button" class="nut be" data-chep="' + k.id + '">Chép tin nhắn</button>') + '<button type="button" class="nut nhat be" data-khoa="' + k.id + '">' + (k.khoa ? "Mở lại" : "Khoá") + '</button><button type="button" class="nut nhat be" data-doi="' + k.id + '">Đổi mã</button></div></td></tr>').join("") || '<tr><td colspan="5" class="phu">Không thấy khách nào.</td></tr>';
+  }
+  async function lam(b) { $("loi").textContent = ""; try { d = await goi(b); ve(); return true; } catch (e) { $("loi").textContent = e.message; } }
+  $("tim").addEventListener("input", ve);
+  $("ds").addEventListener("click", async (e) => {
+    const x = (e.target.closest("button") || { dataset: {} }).dataset, k = d.khach.find((y) => y.id === (x.chep || x.khoa || x.doi)); if (!k) return;
+    if (x.chep) { const t = "Dạ VAN-SILK gửi mình mã để tự xem tiến độ đơn hàng ạ.\nBấm vào đây là xem được: " + WEB + "#" + k.ma + "\nHoặc mở " + WEB + " rồi nhập mã: " + k.ma + "\nMã này là mã riêng của mình, mình giữ giúp em nhé."; try { await navigator.clipboard.writeText(t); bao("Đã chép tin nhắn của " + k.ten + ". Dán vào Zalo của đúng khách này."); } catch (er) { prompt("Chép tin nhắn này:", t); } }
+    if (x.khoa && (k.khoa || confirm("Khoá mã của " + k.ten + "? Khách sẽ không xem được đơn nữa cho tới khi mở lại.")) && await lam({ viec: "khoa", khach_id: k.id, khoa: !k.khoa })) bao(k.khoa ? "Đã mở lại mã của " + k.ten : "Đã khoá mã của " + k.ten);
+    if (x.doi && confirm("Đổi mã mới cho " + k.ten + "? Mã cũ hết dùng được, phải gửi lại mã mới cho khách.") && await lam({ viec: "doi", khach_id: k.id })) bao("Đã đổi mã của " + k.ten);
+  });
+  if (THU) $("thanhThu").classList.remove("an"); else sb = supabase.createClient("https://vulszpepubwjgjfxqbed.supabase.co", "sb_publishable_ov_B2wedxoZymZQ-j7DKxA_LOkRqXxl");
+  lam({ viec: "ds" });
+})();
+</script>
+</body>
+</html>
