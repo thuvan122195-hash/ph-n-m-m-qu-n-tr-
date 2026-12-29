@@ -73,6 +73,8 @@
   label { display:grid; gap:5px; font-size:13px; font-weight:600; min-width:0; }
   input, select, textarea { width:100%; padding:10px 12px; border:1px solid var(--vien); border-radius:10px; background:#fff; color:var(--chu); font-size:15px; font-weight:400; }
   textarea { min-height:64px; resize:vertical; }
+  #fGhiChu { min-height:180px; line-height:1.55; overflow:hidden; }
+  #hopDon { width:min(720px, calc(100vw - 24px)); }
   input:disabled, select:disabled, textarea:disabled { background:#f7f3ee; color:var(--phu); }
   .khoi { border:1px solid var(--vien); border-radius:12px; padding:12px; display:grid; gap:8px; }
   .khoi h4 { margin:0; font-size:13px; }
@@ -514,6 +516,11 @@
     return "DH" + String(d.getFullYear()).slice(2) + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes());
   }
 
+  // Ô ghi chú tự cao theo nội dung, để thấy trọn số lượng cắt mà không phải cuộn trong ô
+  function gianGhiChu() { const o = $("fGhiChu"); if (!o.offsetParent) return; const h = $("hopDon"), y = h.scrollTop; o.style.height = "auto"; o.style.height = o.scrollHeight + 2 + "px"; h.scrollTop = y; }
+  $("fGhiChu").addEventListener("input", gianGhiChu);
+  addEventListener("resize", gianGhiChu);
+
   async function moDon(d) {
     dangMo = d || null;
     const moi = !d;
@@ -575,7 +582,7 @@
     $("nutXoa").classList.toggle("an", moi || !toi || toi.vai_tro !== "admin");
     $("quyen").textContent = keToan ? "Kế toán: sửa được hoá đơn, giá gia công, «Tiền đã về đủ» và ghi chú." :
       sua ? "" : `Đơn đang ở «${CHANG[c]}», không thuộc phần việc của ghế ${TEN_GHE[ghe()]} nên chị chỉ xem được.`;
-    $("hopDon").showModal();
+    $("hopDon").showModal(); gianGhiChu();
 
     if (!moi) {
       $("lichSu").innerHTML = "<li>Đang tải…</li>";
