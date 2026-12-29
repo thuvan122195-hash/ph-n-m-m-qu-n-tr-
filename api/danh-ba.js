@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const { db } = require("./_db");
 const { DOC, BANG, ghep } = require("./_danh-ba");
+const { napKho } = require("./_kho-link");
 const KHOA_CONG_KHAI = "sb_publishable_ov_B2wedxoZymZQ-j7DKxA_LOkRqXxl", WEB = "https://ph-n-m-m-qu-n-tr-van-db91.vercel.app";
 const ma = (ten) => crypto.createHash("sha256").update(ten + ":" + process.env.SUPABASE_SECRET_KEY).digest("hex").slice(0, 48);
 
@@ -13,6 +14,9 @@ function capNhatApp() {
       var tep = SpreadsheetApp.openById(n.id), url = "${WEB}/api/danh-ba", ma = "${ma("vansilk-danh-ba")}", gui;
       if (n.loai === "gia") {
         url = "${WEB}/api/bang-gia"; ma = "${ma("vansilk-bang-gia")}"; gui = { tabs: {} };
+        tep.getSheets().forEach(function (s) { gui.tabs[s.getName()] = s.getDataRange().getValues(); });
+      } else if (n.loai === "kho") {
+        gui = { loai: "kho", tabs: {} };
         tep.getSheets().forEach(function (s) { gui.tabs[s.getName()] = s.getDataRange().getValues(); });
       } else {
         var t = tep.getSheets().filter(function (s) { return s.getName().trim() === n.tab.trim(); })[0];
@@ -55,6 +59,7 @@ module.exports = async (req, res) => {
     const a = Buffer.from(String(req.headers["x-ma-gui"] || "")), b = Buffer.from(ma("vansilk-danh-ba"));
     if (!process.env.SUPABASE_SECRET_KEY || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(403).json({ loi: "Sai mã gửi." });
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    if (body.loai === "kho" && body.tabs && Object.values(body.tabs).every((t) => Array.isArray(t) && t.every(Array.isArray))) return res.status(200).json(await napKho(body.tabs));
     if (!Object.prototype.hasOwnProperty.call(DOC, body.loai) || !Array.isArray(body.dong) || !body.dong.every(Array.isArray)) return res.status(400).json({ loi: "Không có dữ liệu bảng." });
     res.status(200).json(await nap(body.loai, body.dong));
   } catch (err) { console.error("DANH BA LOI", err.message); res.status(500).json({ loi: "Chưa nạp được: " + err.message.slice(0, 200) }); }

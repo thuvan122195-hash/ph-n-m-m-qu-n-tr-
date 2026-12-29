@@ -5,7 +5,7 @@ const { goi, webhookSecret } = require("./_zalo");
 const { db } = require("./_db");
 const { docDon } = require("./_doc-don");
 const { soan, thieu: thieuHD } = require("./_hop-dong");
-const { ganVai, dinhMucCu, nhuCau, truKho, huyPhieu, catThat, tongCai, phieuXuat } = require("./_kho");
+const { ganVai, dinhMucCu, nhuCau, truKho, truThem, huyPhieu, catThat, tongCai, phieuXuat } = require("./_kho");
 const { maHang } = require("./_bang-gia");
 const { dienTuDonCu } = require("./_dat-lai");
 const { traLoiBaoCao } = require("./_bao-cao");
@@ -232,7 +232,7 @@ async function xuLyDoc(nguoi, anhIds, anh, chuGui) {
   await traLoi(chatId, await tomTat(kq.don, false, nguoi));
 }
 
-// Sổ cắt: tìm đúng đơn rồi trừ kho luôn (đang tạm ngưng trừ, xem TAM_NGUNG trong _kho.js). Chỉ dừng lại hỏi khi không rõ đơn nào, chữ mờ, hoặc số vô lý.
+// Sổ cắt: tìm đúng đơn rồi trừ kho luôn. Chỉ dừng lại hỏi khi không rõ đơn nào, chữ mờ, hoặc số vô lý.
 async function catDon(nguoi, nhap, maChon, ep) {
   const { chatId, ma } = nguoi, ds = JSON.parse(nhap.noi_dung), xong = [], con = [];
   if (maChon && ds.length > 1) return traLoi(chatId, "Đang có " + ds.length + " mã hàng chờ trong sổ cắt. Gửi riêng từng mã giúp bot, kèm chữ mã đơn.");
@@ -525,6 +525,8 @@ async function xuLy(body) {
     if (hd) return await traLoi(chatId, await lamHopDong(nguoi, hd[1].toUpperCase(), hd[2] ? (/gia cong|khach/.test(hd[2]) ? "gia_cong" : "mua_ban") : null));
     const hp = !coAnh && lenh.match(/^huy\s+(?:phieu\s+)?(px-[0-9]+-[0-9]+)$/);
     if (hp) return await traLoi(chatId, await huyPhieu(hp[1].toUpperCase(), ma, truoc(24 * 60)));
+    const tt = !coAnh && text.normalize("NFC").trim().match(/^tr[ừu]\s+th[êe]m\s+(dh[0-9-]+)[\s:]+([\s\S]+)$/i);
+    if (tt) return await traLoi(chatId, await truThem(tt[1].toUpperCase(), tt[2], ma, homNay()));
     const g = !coAnh && lenh.match(/^gop(?:\s+(?:vao\s+)?(?:don\s+)?(dh[0-9-]+))?$/);
     if (g) {
       const nhap = await layNhap(zaloId);
