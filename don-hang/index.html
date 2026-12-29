@@ -276,6 +276,7 @@
       async lichSu(id) { return tra(await sb.from("don_hang_lich_su").select("*").eq("don_id", id).order("luc", { ascending: false })) || []; },
       async dsVeTinh() { try { return tra(await sb.from("ve_tinh").select("*").order("ten")) || []; } catch (e) { return []; } },
       async taoVeTinh(row) { return tra(await sb.from("ve_tinh").insert(row).select().single()); },
+      async dsNhapKho() { try { return tra(await sb.from("phieu_tp").select("so, xac_nhan, phieu_tp_dong(don_id, kho, so_luong)").eq("loai", "nhap").is("huy_luc", null).order("id", { ascending: false }).limit(1000)) || []; } catch (e) { return []; } },
       async dsGiaoMay() { try { return tra(await sb.from("giao_may").select("*").order("ngay_giao")) || []; } catch (e) { return []; } },
       async taoGiaoMay(row) { return tra(await sb.from("giao_may").insert(row).select().single()); },
       async suaGiaoMay(id, patch) { return tra(await sb.from("giao_may").update(patch).eq("id", id).select().single()); },
@@ -325,6 +326,7 @@
     function kiemKhoa(cu, moi) {
       if (moi.chang >= CHANG_CAT && (!cu || cu.chang < CHANG_CAT) && !(moi.khoa_ky_thuat && moi.khoa_vai && moi.khoa_rap))
         throw new Error("Chưa đủ 3 khoá (bảng kỹ thuật · vải đã soi · rập + số đo) nên chưa cắt được.");
+      if (cu && cu.chang >= 6 && cu.chang <= 9 && moi.chang >= 10) throw new Error("Đơn này chưa nhập kho thành phẩm. QC ghi số bàn giao, Hành chính tổng hợp đếm đủ rồi mới xuất cho Sale.");
     }
     return {
       async phien() { return { user: { id: "u1" } }; },
@@ -352,6 +354,7 @@
       async lichSu(idDon) { return doi(ls.filter((x) => x.don_id === idDon).reverse()); },
       async dsVeTinh() { return doi(vt); },
       async taoVeTinh(row) { const r = Object.assign({ id: "v" + (vt.length + 1), dang_lam: true }, row); vt.push(r); return doi(r); },
+      async dsNhapKho() { return []; },
       async dsGiaoMay() { return doi(gm); },
       async taoGiaoMay(row) { const r = congLai(Object.assign({ id: "g" + (gm.length + 1), da_thanh_toan: false, ngay_giao: new Date().toISOString().slice(0, 10) }, row)); gm.push(r); return doi(r); },
       async suaGiaoMay(idG, patch) { const r = gm.find((x) => x.id === idG); Object.assign(r, patch); congLai(r); return doi(r); },
@@ -373,7 +376,7 @@
   const db = CHAY_THU ? dbThu() : dbThat();
 
   // ---------- Trạng thái ----------
-  let toi = null, nhanVien = [], dsDon = [], dangMo = null, veTinh = [], giaoMay = [], gmDangSua = null, qcLan = [];
+  let toi = null, nhanVien = [], dsDon = [], dangMo = null, veTinh = [], giaoMay = [], gmDangSua = null, qcLan = [], nhapKho = [];
   const tien = (n) => Math.round(n || 0).toLocaleString("vi-VN") + "đ";
   const tenVT = (id) => { const v = veTinh.find((x) => x.id === id); return v ? (v.ma ? v.ma + " · " : "") + v.ten : "?"; };
   const loc = { cuatoi: false, chamdo: false, xong: false, tim: "", vt: "" };
@@ -488,8 +491,12 @@
           (n > NGAY_DO ? `<span class="chamdo">${n} ngày đứng yên</span>` : `<span>${n} ngày ở chặng</span>`) +
           (d.han_giao ? `<span class="${treHan(d) ? "trehan" : ""}">Hạn ${ngayVN(d.han_giao)}</span>` : "") + khoa + `</div>`;
         b.addEventListener("click", () => moDon(d));
-        if (c !== CHANG_CAT - 1) { cot.appendChild(b); return; }
+        if (c !== CHANG_CAT - 1 && c !== 9) { cot.appendChild(b); return; }
         const boc = document.createElement("div"); boc.className = "boc"; boc.appendChild(b);
+        if (c === 9) { // chốt kiểm đếm: kéo thẻ sang đây chưa phải là đã vào kho
+          const s = kiemDem(d.id), a = document.createElement("a"); a.className = "sodo" + (s.xong ? " xong" : ""); a.href = "/kho-tp/?don=" + d.id + (CHAY_THU ? "&thu=1" : ""); a.textContent = s.chu + " →";
+          boc.appendChild(a); cot.appendChild(boc); return;
+        }
         const o = document.createElement(duocSoDo() ? "label" : "div"); o.className = "sodo" + (d.da_in_so_do ? " xong" : "");
         o.innerHTML = `<input type="checkbox" ${d.da_in_so_do ? "checked" : ""} ${duocSoDo() ? "" : "disabled"} aria-label="Đã in sơ đồ ${esc(d.ma_don)}"><span>${d.da_in_so_do ? "Đã in sơ đồ" + (d.so_do_luc ? " · " + ngayVN(new Date(Date.parse(d.so_do_luc) + 7 * 3600000).toISOString().slice(0, 10)) : "") : "Chưa in sơ đồ"}</span>`;
         if (duocSoDo()) o.firstChild.addEventListener("change", async (ev) => {
@@ -502,6 +509,13 @@
       });
       bang.appendChild(cot);
     }
+  }
+
+  function kiemDem(id) {
+    const ds = nhapKho.filter((p) => p.phieu_tp_dong.some((c) => c.don_id === id)), tong = (k) => ds.filter((p) => !p.xac_nhan || p.xac_nhan === "du").flatMap((p) => p.phieu_tp_dong).filter((c) => c.don_id === id && c.kho === k).reduce((s, c) => s + c.so_luong, 0);
+    if (ds.some((p) => p.xac_nhan === "thieu")) return { chu: "Kho đếm chưa đủ" };
+    if (ds.some((p) => p.xac_nhan === "cho")) return { chu: "Chờ kho kiểm đếm" };
+    return ds.length ? { xong: true, chu: "Đã nhập kho: đạt " + tong("thanh_pham") + (tong("thanh_ly") ? ", thanh lý " + tong("thanh_ly") : "") } : { chu: "QC chưa ghi số bàn giao" };
   }
 
   // ---------- Hộp đơn ----------
@@ -839,7 +853,7 @@
   }
 
   async function taiLai() {
-    try { [nhanVien, dsDon, veTinh, giaoMay, qcLan] = await Promise.all([db.dsNhanVien(), db.dsDon(), db.dsVeTinh(), db.dsGiaoMay(), db.dsQc()]); dienChon(); dienLocVT(); ve(); }
+    try { [nhanVien, dsDon, veTinh, giaoMay, qcLan, nhapKho] = await Promise.all([db.dsNhanVien(), db.dsDon(), db.dsVeTinh(), db.dsGiaoMay(), db.dsQc(), db.dsNhapKho()]); dienChon(); dienLocVT(); ve(); }
     catch (e) { $("bang").innerHTML = `<div class="giua-trang">${esc(loiDe(e))}</div>`; }
   }
 

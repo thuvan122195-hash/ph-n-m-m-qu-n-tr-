@@ -100,9 +100,23 @@ async function nhanToi(loc, chu) {
 const tomDon = (d) => "• " + [d.ma_don, d.san_pham, d.ten_khach].filter(Boolean).join(" · ");
 
 // ket: "du" → vào kho; "thieu" → ghi thiếu gì, chưa vào kho. Báo lại người bàn giao.
+// So số đếm từng ô với số QC bàn giao. Khớp hết → đủ; lệch một cái cũng chưa cho nhập kho.
+function doiChieu(dong, dem) {
+  const khoa = (c) => [c.don_id, c.mau, c.size, c.kho].join("|"), m = new Map(), thieu = [], du = [];
+  dong.forEach((c) => { const x = m.get(khoa(c)) || { ...c, so_luong: 0 }; x.so_luong += c.so_luong; m.set(khoa(c), x); });
+  for (const [k, c] of m) {
+    const d = dem.filter((x) => khoa(x) === k); if (d.length !== 1 || !Number.isInteger(d[0].so_luong) || d[0].so_luong < 0) baoLoi("Còn ô chưa ghi số đếm được.");
+    const l = d[0].so_luong - c.so_luong, ten = (c.mau || "Một màu") + " " + Math.abs(l) + c.size + (c.kho === "thanh_ly" ? " (thanh lý)" : ""); if (l) (l < 0 ? thieu : du).push(ten);
+  }
+  return [thieu.join(", "), du.length && "dư " + du.join(", ")].filter(Boolean).join("; ");
+}
+const nhanLech = (gi) => (/^dư /.test(gi) ? "LỆCH " : "THIẾU ") + gi;
+async function demNhap(so, ma, dem) {
+  const p = await layPhieu(so), lech = doiChieu(p.dong, dem); return { ...(await xacNhan(so, ma, lech ? "thieu" : "du", lech)), lech };
+}
 async function xacNhan(so, ma, ket, thieu) {
   const r = await db("rpc/xac_nhan_phieu_tp", { method: "POST", body: { p_so: so, p_ma: ma, p_ket: ket, p_thieu: thieu || null } }), p = Array.isArray(r) ? r[0] : r;
-  await nhanToi((g) => g.ma_nv === p.nguoi_ma, ket === "du" ? "✅ " + so + ": " + ma + " đã đếm đủ, hàng đã vào kho." : "⚠ " + so + ": " + ma + " đếm thiếu " + p.thieu_gi + ". Hàng CHƯA vào kho.\nTìm đủ thì đưa bù để đếm lại. Không còn hàng bù thì nhắn: huỷ " + so + ", rồi nhập kho lại đúng số thật.");
+  await nhanToi((g) => g.ma_nv === p.nguoi_ma, ket === "du" ? "✅ " + so + ": " + ma + " đã đếm đủ, hàng đã vào kho." : "⚠ " + so + ": " + ma + " đếm " + nhanLech(p.thieu_gi) + ". Hàng CHƯA vào kho.\nTìm đủ thì đưa bù để đếm lại. Không còn hàng bù thì nhắn: huỷ " + so + ", rồi nhập kho lại đúng số thật.");
   return p;
 }
 
@@ -216,7 +230,7 @@ async function xuLyLenh(text, ghe, ma) {
   if (/^(?:(?:hang|phieu|kho)\s+)*cho\s+(?:nhan|xac nhan)(?:\s+(?:kho|hang))?$/.test(sach)) {
     if (!Q.tai) return "Ghế " + ma + " không xem được kho thành phẩm.";
     const r = await db("phieu_tp?select=so,ten_khach,xac_nhan,thieu_gi,nguoi_ma,phieu_tp_dong(so_luong)&loai=eq.nhap&huy_luc=is.null&xac_nhan=in.(cho,thieu)&order=id&limit=30");
-    return r.length ? "HÀNG QC BÀN GIAO, CHƯA VÀO KHO\n" + r.map((p) => "• " + p.so + " · " + p.ten_khach + " · " + cong(p.phieu_tp_dong.map((d) => d.so_luong)) + " cái · " + p.nguoi_ma + (p.xac_nhan === "thieu" ? " · THIẾU " + p.thieu_gi : "")).join("\n") : "Không có hàng nào chờ nhận.";
+    return r.length ? "HÀNG QC BÀN GIAO, CHƯA VÀO KHO\n" + r.map((p) => "• " + p.so + " · " + p.ten_khach + " · " + cong(p.phieu_tp_dong.map((d) => d.so_luong)) + " cái · " + p.nguoi_ma + (p.xac_nhan === "thieu" ? " · " + nhanLech(p.thieu_gi) : "")).join("\n") : "Không có hàng nào chờ nhận.";
   }
   const xn = await lenhXacNhan(text, g, Q, ma); if (xn) return xn;
   m = sach.match(/^(?:xem\s+)?(?:ton\s+)?kho\s+(thanh pham|thanh ly|tp|tl)$|^ton\s+(thanh pham|thanh ly)$/);
@@ -277,4 +291,4 @@ async function xuLyLenh(text, ghe, ma) {
     (viec === "nhap" ? "\nHàng đạt: " + so("thanh_pham") + " cái · thanh lý: " + so("thanh_ly") + " cái\nChưa tính vào kho. Đưa hàng cho Hành chính tổng hợp đếm, xác nhận đủ thì mới vào kho." : "\nXuất khỏi kho " + TEN_KHO[kho] + ": " + so(kho) + " cái") +
     canh.map((c) => "\n⚠ " + c).join("") + "\nTải file: " + duongTai(p.so) + (viec === "xuat" && kho === "thanh_pham" ? "\nRa biên bản: bàn giao " + p.so + " kiện 3 shipper: tên" : "") + "\nSai thì nhắn: huỷ " + p.so;
 }
-module.exports = { quyen, tinhHinh, conNhap, conXuat, lapPhieu, lapBienBan, huy, xacNhan, taoFile, duongTai, dungKy, lenhPhieu, loiGon, chuanSize, docDong };
+module.exports = { quyen, tinhHinh, conNhap, conXuat, lapPhieu, lapBienBan, huy, xacNhan, demNhap, doiChieu, taoFile, duongTai, dungKy, lenhPhieu, loiGon, chuanSize, docDong };
