@@ -318,7 +318,7 @@
 
   function veDsVT() {
     const xep = [...veTinh].sort((a, b) => (a.ma || "").localeCompare(b.ma || "", "vi", { numeric: true }));
-    $("dsVT").innerHTML = xep.map((v) => `<li><span><b>${esc((v.ma ? v.ma + " · " : "") + (v.danh_xung ? v.danh_xung + " " : "") + v.ten)}</b>${v.sdt ? " · " + esc(v.sdt) : ""}${v.dia_chi ? " · " + esc(v.dia_chi) : ""}${v.so_tho || v.sl_trung_binh || v.diem ? `<br><span class="ghichu">${[v.so_tho && "Thợ: " + esc(v.so_tho), v.sl_trung_binh && "trung bình " + v.sl_trung_binh.toLocaleString("vi-VN") + " cái", v.diem && "điểm " + String(v.diem).replace(".", ",")].filter(Boolean).join(" · ")}</span>` : ""}</span>` +
+    $("dsVT").innerHTML = xep.map((v) => `<li><span><b>${esc((v.ma ? v.ma + " · " : "") + (v.danh_xung ? v.danh_xung + " " : "") + v.ten)}</b>${v.sdt ? " · " + esc(v.sdt) : ""}${v.dia_chi ? " · " + esc(v.dia_chi) : ""}${v.so_tho || v.so_gio || v.sl_trung_binh || v.diem ? `<br><span class="ghichu">${[v.so_tho && "Thợ: " + esc(v.so_tho), v.so_gio && String(v.so_gio).replace(".", ",") + " giờ", v.sl_trung_binh && "trung bình " + v.sl_trung_binh.toLocaleString("vi-VN") + " cái", v.diem && "điểm " + String(v.diem).replace(".", ",")].filter(Boolean).join(" · ")}</span>` : ""}</span>` +
       `<label class="ghichu"><input type="checkbox" data-vt="${v.id}" ${v.dang_lam !== false ? "checked" : ""}> đang nhận hàng</label></li>`).join("") || '<li class="ghichu">Chưa có vệ tinh nào.</li>';
     $("dsVT").querySelectorAll("[data-vt]").forEach((cb) => cb.addEventListener("change", async () => {
       try { const r = await db.suaVeTinh(cb.dataset.vt, { dang_lam: cb.checked }); veTinh = veTinh.map((v) => (v.id === r.id ? r : v)); bao("Đã lưu"); }

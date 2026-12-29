@@ -56,14 +56,15 @@ function docNcc(o) {
 
 const boGoi = (s) => chu(s).replace(/^(chị|anh|cô|c|a)\s+/iu, "");
 function docVeTinh(o) {
-  const b = bang(o, [/^DON VI GIA CONG/, /DIEN THOAI/]), c = { goi: b.cot(/^DON VI/), tho: b.cot(/^NGUOI/), sl: b.cot(/^SO LUONG/), diem: b.cot(/^DANH GIA/), dc: b.cot(/^DIA CHI/), sdt: b.cot(/DIEN THOAI/) };
+  const b = bang(o, [/^DON VI GIA CONG/, /DIEN THOAI/]), c = { goi: b.cot(/^DON VI/), tho: b.cot(/^NGUOI/), gio: b.cot(/^SO GIO/), sl: b.cot(/^SO LUONG/), diem: b.cot(/^DANH GIA/), dc: b.cot(/^DIA CHI/), sdt: b.cot(/DIEN THOAI/) };
   const so = (v) => { if (typeof v === "number") return v; const t = chu(v); if (!t) return null; const n = parseFloat(t.replace(/^(\d{1,3})(\.\d{3})+$/, (x) => x.replace(/\./g, "")).replace(",", ".")); return isFinite(n) ? n : null; };
+  if (c.gio < 0) { c.gio = c.sl; c.sl = -1; } // 29/12/2026 Sếp ghi số giờ vào cột "Số lượng trung bình", tên cột chưa đổi
   const ds = [], bao = [];
   for (const { r } of b.hang) {
     const goi = chu(lay(r, c.goi)); if (!goi) continue;
     const p = dienThoai(lay(r, c.sdt)), sl = so(lay(r, c.sl)), diem = so(lay(r, c.diem));
     if (p.la) bao.push(`${goi}: số điện thoại ${p.sdt} không đúng 10 số`);
-    ds.push({ goi, sdt: p.sdt, dia_chi: chu(lay(r, c.dc)), so_tho: chu(lay(r, c.tho)).replace(/^0$/, ""), sl_trung_binh: sl ? Math.round(sl) : null, diem: diem || null });
+    ds.push({ goi, sdt: p.sdt, dia_chi: chu(lay(r, c.dc)), so_tho: chu(lay(r, c.tho)).replace(/^0$/, ""), so_gio: so(lay(r, c.gio)) || null, sl_trung_binh: sl ? Math.round(sl) : null, diem: diem || null });
   }
   return { ds, bao };
 }
@@ -121,7 +122,7 @@ function ghep(loai, doc, cu) {
       if (!v) { them.push({ ...sach({ ...m, goi: "" }), ma: "XM" + ++so, ten: ten[0].toUpperCase() + ten.slice(1), ghi_chu: "Thêm tự động theo link Sheet. Chưa có họ tên đầy đủ.", nguon_sheet: sach(m) }); continue; }
       const trung = m.sdt && con.find((k) => k.id !== v.id && k.sdt === m.sdt && k.dang_lam !== false);
       if (trung) bao.push(`${v.ma} ${v.ten} cùng số điện thoại với ${trung.ma} ${trung.ten}, có thể là một người`);
-      const p = oDoi(m, v, ["sdt", "dia_chi", "so_tho", "sl_trung_binh", "diem"], (k, a, b) => k !== "dia_chi" || !soNha(a) || !String(soNha(b)).startsWith(soNha(a)));
+      const p = oDoi(m, v, ["sdt", "dia_chi", "so_tho", "so_gio", "sl_trung_binh", "diem"], (k, a, b) => k !== "dia_chi" || !soNha(a) || !String(soNha(b)).startsWith(soNha(a)));
       const cuGiu = ["sdt", "dia_chi"].filter((k) => p[k] && v[k]).map((k) => (k === "sdt" ? "Số cũ: " : "Địa chỉ cũ: ") + v[k]);
       if (cuGiu.length) p.ghi_chu = [v.ghi_chu, ...cuGiu].filter(Boolean).join("\n");
       day(v, m, p);
