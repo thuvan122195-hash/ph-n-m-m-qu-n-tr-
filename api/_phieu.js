@@ -22,7 +22,8 @@ function quyen(g) {
   const cv = String(g.chuc_vu || "").normalize("NFC").toLowerCase(), co = (t) => cv.includes(t), n = { nhap: false, xuat: false, tai: false, ql: false };
   if (g.trang_thai !== "dang_lam") return n;
   if (g.vai_tro === "admin") return { nhap: true, xuat: true, tai: true, ql: true };
-  if (co("kế toán")) return { ...n, tai: true };
+  // Kế toán và Hành chính tổng hợp (người đếm, ký ô Thủ kho): chỉ xem + tải, kể cả khi vai trò là Quản lý (Sếp chốt 29/12/2026)
+  if (co("kế toán") || co("hcns") || co("hành chính") || co("nhân sự") || /^HCNS/i.test(g.ma_nv || "")) return { ...n, tai: true };
   if (g.vai_tro === "quan_ly") return { nhap: true, xuat: true, tai: true, ql: true };
   if (co("sale")) return { ...n, xuat: true, tai: true };
   if (co("may mẫu") || co("rập") || co("điều phối")) return n;

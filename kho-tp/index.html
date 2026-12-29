@@ -100,7 +100,7 @@
     };
   }
   function dbThu() {
-    const G = (TS.get("ghe") || "QC").toLowerCase(), Q = { nhap: G !== "sale", xuat: G !== "qc", tai: true };
+    const G = (TS.get("ghe") || "QC").toLowerCase(), XEM = ["hcns", "kt"].includes(G), Q = { nhap: !XEM && G !== "sale", xuat: !XEM && G !== "qc", tai: true };
     const don = [{ id: "d1", ma_don: "DH-001", ten_khach: "Shop mẫu A", san_pham: "MAU001 · Set corset", so_luong: 30, chang: 8 }, { id: "d2", ma_don: "DH-002", ten_khach: "Shop mẫu B", san_pham: "MAU002 · Đầm lụa", so_luong: 20, chang: 8 }];
     const dat = { d1: [["Đen", "S", 10], ["Đen", "M", 10], ["Vàng 42", "S", 5], ["Vàng 42", "2XL", 5]], d2: [["Kem", "S", 10], ["Kem", "M", 10]] }, phieu = []; let n = 0;
     const ton = () => { const m = {}; phieu.filter((p) => !p.huy_luc && p.loai !== "ban_giao").forEach((p) => p.phieu_tp_dong.forEach((c) => { const k = [c.don_id, c.mau, c.size, c.kho].join("|"), x = m[k] = m[k] || { don_id: c.don_id, mau: c.mau, size: c.size, kho: c.kho, nhap: 0, xuat: 0, ton: 0 }; x[p.loai] += c.so_luong; x.ton = x.nhap - x.xuat; })); return Object.values(m); };
