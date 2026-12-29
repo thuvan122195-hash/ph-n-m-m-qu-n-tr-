@@ -21,7 +21,7 @@ module.exports = async (req, res) => {
     if (!Q.tai) return cam();
     if (b.viec === "don") {
       if (!RE_ID.test(b.don_id || "")) return res.status(400).json({ loi: "Chưa chọn đơn." });
-      const t = await P.tinhHinh(b.don_id); return res.status(200).json({ dat: t.dat, ton: t.ton, cho_nhap: P.conNhap(t), qc_dat: t.qcDat });
+      const t = await P.tinhHinh(b.don_id); return res.status(200).json({ dat: t.dat, ton: t.ton, cho_nhap: P.conNhap(t), qc_dat: t.qcDat, qc_ct: t.qcCt, theo_qc: P.theoQC(t) });
     }
     if (b.viec === "tai") return RE_SO.test(b.so || "") ? res.status(200).json({ link: P.duongTai(b.so) }) : res.status(400).json({ loi: "Số phiếu không đúng." });
     if (b.viec === "huy") { if (!RE_SO.test(b.so || "")) return res.status(400).json({ loi: "Số phiếu không đúng." }); if (!(b.so.startsWith("NKTP") ? Q.nhap : Q.xuat)) return cam(); return res.status(200).json({ bao: await P.huy(b.so, ghe.ma_nv, Q.ql) }); }

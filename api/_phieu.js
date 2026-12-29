@@ -40,11 +40,15 @@ async function tinhHinh(ma) {
   const cot = "select=id,ma_don,ten_khach,san_pham,so_luong";
   const [don] = await db("don_hang?" + cot + "&" + (/^[0-9a-f-]{36}$/i.test(ma) ? "id" : "ma_don") + "=eq." + e(ma));
   if (!don) baoLoi("Không thấy đơn " + ma + " trên bảng.");
-  const [[p], ton, qc] = await Promise.all([db("don_phieu?select=chi_tiet&don_id=eq." + don.id), db("ton_tp?select=*&don_id=eq." + don.id), db("giao_may?select=so_dat&don_id=eq." + don.id)]);
+  const [[p], ton, qc] = await Promise.all([db("don_phieu?select=chi_tiet&don_id=eq." + don.id), db("ton_tp?select=*&don_id=eq." + don.id), db("giao_may?select=so_dat,qc_lan(chi_tiet)&don_id=eq." + don.id)]);
   const dat = ((p && p.chi_tiet) || []).filter((c) => c.so_luong > 0).map((c) => ({ mau: String(c.mau || "").trim(), size: chuanSize(c.size), so_luong: Math.round(c.so_luong) }));
-  return { don, dat, ton, qcDat: cong(qc.map((x) => x.so_dat || 0)), mau: [...new Set([...dat, ...ton].map((x) => x.mau))] };
+  // Số QC ghi đạt theo màu × size; lần QC cũ chỉ có số tổng thì qcCt cộng lại sẽ ít hơn qcDat
+  const qcCt = []; for (const c of qc.flatMap((x) => x.qc_lan || []).flatMap((l) => l.chi_tiet || [])) { const m = String(c.mau || "").trim(), z = chuanSize(c.size), cu = qcCt.find((x) => x.mau === m && x.size === z); if (cu) cu.so_luong += c.so_luong; else qcCt.push({ mau: m, size: z, so_luong: c.so_luong }); }
+  return { don, dat, ton, qcCt, qcDat: cong(qc.map((x) => x.so_dat || 0)), mau: [...new Set([...dat, ...ton].map((x) => x.mau))] };
 }
-const conNhap = (t) => t.dat.map((c) => ({ ...c, kho: "thanh_pham", so_luong: c.so_luong - cong(t.ton.filter((x) => x.kho === "thanh_pham" && gon(x.mau) === gon(c.mau) && x.size === c.size).map((x) => x.nhap + (x.cho || 0))) })).filter((c) => c.so_luong > 0);
+// QC ghi đủ theo màu × size thì chờ nhập = số QC đạt; chưa thì tạm lấy số khách đặt
+const theoQC = (t) => t.qcDat > 0 && cong((t.qcCt || []).map((c) => c.so_luong)) === t.qcDat;
+const conNhap = (t) => (theoQC(t) ? t.qcCt : t.dat).map((c) => ({ ...c, kho: "thanh_pham", so_luong: c.so_luong - cong(t.ton.filter((x) => x.kho === "thanh_pham" && gon(x.mau) === gon(c.mau) && x.size === c.size).map((x) => x.nhap + (x.cho || 0))) })).filter((c) => c.so_luong > 0);
 const conXuat = (t, kho) => t.ton.filter((x) => x.kho === kho && x.ton > 0).map((x) => ({ mau: x.mau, size: x.size, kho, so_luong: x.ton }));
 
 // Đọc "đen 5S 5M, vàng 42 5S 4M lỗi 1M". Có chỗ nào không hiểu thì hỏi lại, không đoán.
@@ -280,8 +284,8 @@ async function xuLyLenh(text, ghe, ma) {
     if (chu && !du) dong = docDong(chu, t, kho);
     else if (viec === "xuat") { dong = conXuat(t, kho); if (!dong.length && t.ton.some((x) => x.kho === kho && x.cho > 0)) baoLoi("Đơn " + maDon + " có hàng QC đã bàn giao nhưng Hành chính tổng hợp chưa xác nhận đủ, chưa xuất được."); if (!dong.length) baoLoi("Đơn " + maDon + " không còn hàng trong kho " + TEN_KHO[kho] + "."); }
     else {
-      if (!t.dat.length) baoLoi("Đơn " + maDon + " chưa có số theo màu và size trên hệ thống. Ghi đủ giúp bot: nhập kho " + maDon + " đen 5S 5M, đỏ 5S");
-      dong = conNhap(t); if (!dong.length) baoLoi("Đơn " + maDon + " đã nhập đủ số khách đặt.");
+      if (!t.dat.length && !theoQC(t)) baoLoi("Đơn " + maDon + " chưa có số theo màu và size trên hệ thống. Ghi đủ giúp bot: nhập kho " + maDon + " đen 5S 5M, đỏ 5S");
+      dong = conNhap(t); if (!dong.length) baoLoi("Đơn " + maDon + " đã bàn giao hết số " + (theoQC(t) ? "QC ghi đạt." : "khách đặt."));
       if (!du) return "Đơn " + maDon + " còn chờ nhập:\n" + taDong(dong) + "\nĐạt đủ thì nhắn: nhập kho " + maDon + " đủ\nCó hàng lỗi thì ghi số thật: nhập kho " + maDon + " " + (dong[0].mau || "").toLowerCase() + " " + dong[0].so_luong + dong[0].size + " lỗi 1" + dong[0].size;
     }
     ds.push({ t, dong });
@@ -291,4 +295,4 @@ async function xuLyLenh(text, ghe, ma) {
     (viec === "nhap" ? "\nHàng đạt: " + so("thanh_pham") + " cái · thanh lý: " + so("thanh_ly") + " cái\nChưa tính vào kho. Đưa hàng cho Hành chính tổng hợp đếm, xác nhận đủ thì mới vào kho." : "\nXuất khỏi kho " + TEN_KHO[kho] + ": " + so(kho) + " cái") +
     canh.map((c) => "\n⚠ " + c).join("") + "\nTải file: " + duongTai(p.so) + (viec === "xuat" && kho === "thanh_pham" ? "\nRa biên bản: bàn giao " + p.so + " kiện 3 shipper: tên" : "") + "\nSai thì nhắn: huỷ " + p.so;
 }
-module.exports = { quyen, tinhHinh, conNhap, conXuat, lapPhieu, lapBienBan, huy, xacNhan, demNhap, doiChieu, taoFile, duongTai, dungKy, lenhPhieu, loiGon, chuanSize, docDong };
+module.exports = { quyen, tinhHinh, theoQC, conNhap, conXuat, lapPhieu, lapBienBan, huy, xacNhan, demNhap, doiChieu, taoFile, duongTai, dungKy, lenhPhieu, loiGon, chuanSize, docDong };

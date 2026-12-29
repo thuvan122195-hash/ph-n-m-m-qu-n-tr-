@@ -47,6 +47,7 @@
   .the .cho { font-size:13px; }
   .the .masp { color:var(--loi); font-weight:700; }
   .boc { display:grid; }
+  .qms { border-collapse:collapse; width:100%; } .qms th, .qms td { padding:4px 6px; text-align:left; border-bottom:1px solid var(--vien); } .qms input { width:64px; min-height:38px; padding:4px 8px; }
   .boc .sodo:not(:last-child) { border-radius:0; }
   .boc .the { border-bottom-left-radius:0; border-bottom-right-radius:0; }
   .sodo { display:flex; gap:8px; align-items:center; padding:8px 12px; border:1px solid var(--vien); border-top:0; border-radius:0 0 10px 10px; background:#fdecea; color:var(--loi); font-size:13px; font-weight:600; }
@@ -210,6 +211,7 @@
           <label>Lý do hư / ghi chú QC<input id="qLyDo" placeholder="VD: 2 cái thủng vải ở thân trước"></label>
           <p class="ghichu">Cái sửa và cái hư ở lại vệ tinh. Cái hư thì xưởng cấp lại vải để vệ tinh may lại. Chỉ trả công cái đạt.</p>
           <p class="ghichu" id="qDat"></p>
+          <div id="qBang"></div>
           <p class="loi" id="qLoiMsg"></p>
           <div class="cuoi">
             <button class="nut phu" type="button" id="qHuy">Huỷ</button>
@@ -289,6 +291,11 @@
       async suaGiaoMay(id, patch) { return tra(await sb.from("giao_may").update(patch).eq("id", id).select().single()); },
       async layGiaoMay(id) { return tra(await sb.from("giao_may").select("*").eq("id", id).single()); },
       async dsQc() { try { return tra(await sb.from("qc_lan").select("*").order("lan")) || []; } catch (e) { return []; } },
+      // Màu × size của đơn nằm ở bảng chỉ Quản lý đọc được nên lấy qua máy chủ (không kèm giá)
+      async mauSize(id) {
+        const s = await this.phien(), r = await fetch("/api/phieu", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (s ? s.access_token : "") }, body: JSON.stringify({ viec: "don", don_id: id }) });
+        if (!r.ok) throw new Error("Chưa tải được màu và size của đơn."); return r.json();
+      },
       async taoQc(row) { return tra(await sb.from("qc_lan").insert(row).select().single()); },
       async thoat() { await sb.auth.signOut(); }
     };
@@ -315,8 +322,8 @@
     const vt = [{ id: "v1", ma: "XM-A", ten: "Vệ tinh mẫu A", sdt: "", dang_lam: true }, { id: "v2", ma: "XM-B", ten: "Vệ tinh mẫu B", sdt: "", dang_lam: true }];
     // Ví dụ của Sếp: giao 100, lần 1 nhận 100 → 90 đạt, 8 sửa, 2 hư (cấp lại vải); lần 2 nhận 8 sửa xong → 8 đạt; còn 2 cái đang may lại
     const qc = [
-      { id: "q1", giao_may_id: "g1", lan: 1, ngay: "2026-11-08", so_nhan: 100, so_dat: 90, so_sua: 8, hu_may: 0, hu_xuong: 2, ly_do: "2 cái thủng vải ở thân trước, đã cấp lại vải" },
-      { id: "q2", giao_may_id: "g1", lan: 2, ngay: "2026-11-09", so_nhan: 8, so_dat: 8, so_sua: 0, hu_may: 0, hu_xuong: 0, ly_do: "" }
+      { id: "q1", giao_may_id: "g1", lan: 1, ngay: "2026-11-08", so_nhan: 100, so_dat: 90, so_sua: 8, hu_may: 0, hu_xuong: 2, ly_do: "2 cái thủng vải ở thân trước, đã cấp lại vải", chi_tiet: [{ mau: "Đen", size: "S", so_luong: 45 }, { mau: "Đen", size: "M", so_luong: 45 }] },
+      { id: "q2", giao_may_id: "g1", lan: 2, ngay: "2026-11-09", so_nhan: 8, so_dat: 8, so_sua: 0, hu_may: 0, hu_xuong: 0, ly_do: "", chi_tiet: [{ mau: "Đen", size: "S", so_luong: 5 }, { mau: "Đen", size: "M", so_luong: 3 }] }
     ];
     const congLai = (g) => {
       const ds = qc.filter((q) => q.giao_may_id === g.id).sort((a, b) => a.lan - b.lan);
@@ -368,6 +375,10 @@
       async suaGiaoMay(idG, patch) { const r = gm.find((x) => x.id === idG); Object.assign(r, patch); congLai(r); return doi(r); },
       async layGiaoMay(idG) { return doi(gm.find((x) => x.id === idG)); },
       async dsQc() { return doi(qc); },
+      async mauSize(id) {
+        const ct = qc.filter((q) => gm.some((g) => g.id === q.giao_may_id && g.don_id === id)).flatMap((q) => q.chi_tiet || []);
+        return { dat: id === "d5" ? [["Đen", "S", 50], ["Đen", "M", 50], ["Kem", "S", 25], ["Kem", "M", 25]].map(([mau, size, so_luong]) => ({ mau, size, so_luong })) : [], qc_ct: ct };
+      },
       async taoQc(row) {
         const g = gm.find((x) => x.id === row.giao_may_id);
         const daXong = qc.filter((q) => q.giao_may_id === g.id).reduce((s, q) => s + q.so_dat, 0);
@@ -647,6 +658,7 @@
       const huMay = x.so_hu_may || 0, huVai = x.so_hu_xuong || 0;
       const bangQc = lan.length ? `<div class="cuonqc"><table class="qct"><thead><tr><th>Lần</th><th>Ngày</th><th>Nhận</th><th>Đạt</th><th>Sửa</th><th>Hư do may</th><th>Hư do vải</th></tr></thead><tbody>` +
         lan.map((q) => `<tr><td>${q.lan}</td><td>${ngayVN(q.ngay)}</td><td>${q.so_nhan}</td><td><b>${q.so_dat}</b></td><td>${q.so_sua}</td><td>${q.hu_may}</td><td>${q.hu_xuong}</td></tr>` +
+          (q.chi_tiet && q.chi_tiet.length ? `<tr><td></td><td colspan="6" class="so">Đạt: ${esc(taMauSize(q.chi_tiet))}</td></tr>` : "") +
           (q.ly_do ? `<tr><td></td><td colspan="6" class="so">${esc(q.ly_do)}</td></tr>` : "")).join("") +
         `<tr class="tong"><td colspan="3">Tổng</td><td>${x.so_dat}</td><td>${tongQC(x, "so_sua")}</td><td>${huMay}</td><td>${huVai}</td></tr></tbody></table></div>` : '<div class="so">Chưa nhận về lần nào.</div>';
       return `<li><div class="tren"><span>${esc(tenVT(x.ve_tinh_id))}</span><span>${tien(x.thanh_tien)}${x.da_thanh_toan ? ' · <span class="datra">đã trả</span>' : ""}</span></div>` +
@@ -661,7 +673,29 @@
     $("gmDs").querySelectorAll("[data-qc]").forEach((b) => b.addEventListener("click", () => moQC(giaoMay.find((x) => x.id === b.dataset.qc))));
   }
 
-  let qcDangGhi = null;
+  // Bảng số đạt theo màu × size: bước bàn giao kho lấy đúng số này (Sếp chốt 29/12/2026)
+  const TT_SIZE = ["XXS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL"], vtSize = (z) => { const i = TT_SIZE.indexOf(z); return i < 0 ? 99 : i; };
+  const taMauSize = (ct) => [...new Set(ct.map((c) => c.mau))].map((m) => (m || "Một màu") + " " + ct.filter((c) => c.mau === m).sort((a, b) => vtSize(a.size) - vtSize(b.size)).map((c) => c.so_luong + (c.size === "FREE" ? " cái" : c.size)).join(" ")).join(" · ");
+  let qcDangGhi = null, qBangCo = "";   // "" = đang tải, "khong" = đơn chưa có màu size, "co" = có bảng
+  async function taiBangQC(x) {
+    qBangCo = ""; $("qBang").innerHTML = '<p class="ghichu">Đang tải màu và size của đơn…</p>'; $("qLuu").disabled = true;
+    let s = null, loi = ""; try { s = await db.mauSize(x.don_id); } catch (e) { loi = e.message; }
+    if (qcDangGhi !== x) return;
+    $("qLuu").disabled = false;
+    if (!s || !s.dat.length) { qBangCo = "khong"; $("qBang").innerHTML = `<p class="ghichu">${esc(loi || "Đơn này chưa có số từng màu, từng size.")} Tạm ghi số tổng, lúc bàn giao sẽ điền màu và size sau.</p>`; tinhQC(); return; }
+    qBangCo = "co";
+    const so = (ds, m, z) => (ds || []).filter((c) => c.mau === m && c.size === z).reduce((a, c) => a + c.so_luong, 0);
+    const mau = [...new Set(s.dat.map((c) => c.mau))], size = [...new Set(s.dat.map((c) => c.size))].sort((a, b) => vtSize(a) - vtSize(b));
+    const con = (m, z) => Math.max(0, so(s.dat, m, z) - so(s.qc_ct, m, z)), tong = mau.reduce((a, m) => a + size.reduce((b, z) => b + con(m, z), 0), 0);
+    // Đơn chia nhiều vệ tinh thì không biết vệ tinh này giữ màu nào: để trống, chỉ hiện số còn lại
+    const dien = tong === conOVT(x);
+    $("qBang").innerHTML = `<b>Số đạt theo màu và size</b><p class="ghichu">${dien ? "App điền sẵn số còn lại của đơn. Cái nào phải sửa hoặc hư thì bớt ở đúng ô màu, size đó." : "Ghi số đạt vào đúng ô. Số mờ là số đơn còn chờ QC."}</p><div class="cuonqc"><table class="qms"><thead><tr><th>Màu</th>${size.map((z) => "<th>" + esc(z) + "</th>").join("")}</tr></thead><tbody>` +
+      mau.map((m) => "<tr><td>" + esc(m || "Một màu") + "</td>" + size.map((z) => so(s.dat, m, z) ? `<td><input type="number" min="0" step="1" inputmode="numeric" data-m="${esc(m)}" data-z="${esc(z)}" placeholder="${con(m, z)}" ${dien ? 'value="' + con(m, z) + '"' : ""} aria-label="Đạt ${esc(m + " " + z)}"></td>` : "<td></td>").join("") + "</tr>").join("") + '</tbody></table></div><p class="ghichu" id="qKhop"></p>';
+    tinhQC();
+  }
+  const oQC = () => [...$("qBang").querySelectorAll("input[data-m]")], ctQC = () => oQC().filter((i) => Number(i.value) > 0).map((i) => ({ mau: i.dataset.m, size: i.dataset.z, so_luong: Number(i.value) }));
+  const lechQC = () => ctQC().reduce((a, c) => a + c.so_luong, 0) - soQC().dat;
+  const chuLech = (l) => l > 0 ? `Bảng màu, size đang nhiều hơn số đạt ${l} cái. Bớt ở ô có cái phải sửa hoặc hư.` : `Bảng màu, size còn thiếu ${-l} cái so với số đạt.`;
   function moQC(x) {
     qcDangGhi = x;
     $("gmForm").classList.add("an");
@@ -672,7 +706,7 @@
     $("qSua").value = 0; $("qHuMay").value = 0; $("qHuXuong").value = 0; $("qLyDo").value = "";
     $("qLoiMsg").textContent = "";
     $("qLoai").innerHTML = '<span class="ghichu">Lỗi gì (chọn được nhiều):</span>' + CongNo.LOAI_LOI.map((l) => `<button class="chip" type="button" data-loi="${esc(l)}" aria-pressed="false">${esc(l)}</button>`).join("");
-    tinhQC();
+    taiBangQC(x); tinhQC();
     $("qcForm").classList.remove("an"); $("gThem").classList.add("an");
     $("qNhan").focus();
   }
@@ -685,6 +719,7 @@
     const s = soQC();
     $("qDat").innerHTML = s.dat < 0 ? '<span class="trehan">Sửa + hư đang nhiều hơn số nhận về.</span>' :
       `QC đạt: <b>${s.dat}</b> cái = ${s.nhan} nhận về − ${s.sua} sửa − ${s.hm + s.hx} hư`;
+    if (qBangCo === "co" && $("qKhop")) { const l = lechQC(); $("qKhop").innerHTML = l ? `<span class="trehan">${chuLech(l)}</span>` : `<span class="datra">Khớp ${s.dat} cái đạt.</span>`; }
   }
   async function luuQC() {
     const s = soQC(), x = qcDangGhi, con = conOVT(x);
@@ -694,9 +729,11 @@
     if ((s.hm || s.hx) && !$("qLyDo").value.trim()) { $("qLoiMsg").textContent = "Có cái hư thì ghi lý do để biết lỗi ở khâu nào."; return; }
     const loi = [...$("qLoai").querySelectorAll("[aria-pressed=true]")].map((b) => b.dataset.loi);
     if ((s.sua || s.hm) && !loi.length) { $("qLoiMsg").textContent = "Có cái trả lại thì chọn lỗi gì, để biết vệ tinh hay sai chỗ nào."; return; }
+    if (qBangCo === "co" && oQC().some((i) => !i.validity.valid)) { $("qLoiMsg").textContent = "Số từng màu, từng size phải là số nguyên."; return; }
+    if (qBangCo === "co" && lechQC()) { $("qLoiMsg").textContent = chuLech(lechQC()); return; }
     $("qLuu").disabled = true;
     try {
-      const r = await db.taoQc({ loai_loi: s.sua || s.hm ? loi : [], giao_may_id: x.id, ngay: $("qNgay").value || homNay(), so_nhan: s.nhan, so_dat: s.dat, so_sua: s.sua, hu_may: s.hm, hu_xuong: s.hx, ly_do: $("qLyDo").value.trim() || null });
+      const r = await db.taoQc({ ...(qBangCo === "co" ? { chi_tiet: ctQC() } : {}), loai_loi: s.sua || s.hm ? loi : [], giao_may_id: x.id, ngay: $("qNgay").value || homNay(), so_nhan: s.nhan, so_dat: s.dat, so_sua: s.sua, hu_may: s.hm, hu_xuong: s.hx, ly_do: $("qLyDo").value.trim() || null });
       qcLan.push(r);
       const g = await db.layGiaoMay(x.id); giaoMay = giaoMay.map((y) => (y.id === g.id ? g : y));
       $("qcForm").classList.add("an"); $("gThem").classList.remove("an");
@@ -706,6 +743,7 @@
   }
   $("qHuy").addEventListener("click", () => { $("qcForm").classList.add("an"); $("gThem").classList.remove("an"); });
   $("qLuu").addEventListener("click", luuQC);
+  $("qBang").addEventListener("input", tinhQC);
   $("qLoai").addEventListener("click", (e) => { const b = e.target.closest("[data-loi]"); if (b) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); });
   ["qNhan", "qSua", "qHuMay", "qHuXuong"].forEach((i) => $(i).addEventListener("input", tinhQC));
 
