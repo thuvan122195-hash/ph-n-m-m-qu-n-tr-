@@ -13,6 +13,7 @@ const buoc = (c) => [0, 0, 1, 1, 1, 2, 3, 4, 5, 5, 6, 7, 7][c] || 0;
 const ngauNhien = () => Array.from({ length: 8 }, () => CHU[crypto.randomInt(CHU.length)]).join("");
 const taoMa = (k) => { const n = ngauNhien(); return (chuan(k.ma) || "VS") + "-" + n.slice(0, 4) + "-" + n.slice(4); };
 
+const tenSP = (s) => String(s || "").replace(/^\s*[A-Za-z]{2,6}\s*\d+\s*[-–·:]?\s*/, "").trim();
 async function het(duong) { const r = []; for (let i = 0; ; i += 1000) { const d = await db(duong + "&limit=1000&offset=" + i); r.push(...d); if (d.length < 1000) return r; } }
 // Tên trên đơn → khách. Một tên trỏ tới hai khách thì bỏ, thà thiếu còn hơn lộ đơn của người khác.
 function banDo(khach) {
@@ -29,7 +30,7 @@ async function donCuaKhach(id) {
   const ids = "&don_id=in.(" + don.map((d) => d.id).join(",") + ")", [ct, ton] = await Promise.all([het("don_phieu?select=don_id,chi_tiet&order=don_id" + ids), het("ton_tp?select=don_id,kho,nhap,xuat&kho=eq.thanh_pham&order=don_id,mau,size" + ids)]);
   return { ten, buoc: BUOC, don: don.map((d) => {
     const ma = maHang(d.san_pham), t = ton.filter((x) => x.don_id === d.id), xuat = cong(t.map((x) => x.xuat)), sl = d.so_luong || 0;
-    return { ma_don: d.ma_don, ma_hang: ma, san_pham: ma ? String(d.san_pham).replace(/^\s*[^\s·]+\s*·?\s*/, "").trim() : d.san_pham || "", so_luong: sl, buoc: buoc(d.chang), ngay_dat: String(d.tao_luc).slice(0, 10), han_giao: d.han_giao,
+    return { ma_don: d.ma_don, ma_hang: ma, san_pham: ma ? tenSP(d.san_pham) : d.san_pham || "", so_luong: sl, buoc: buoc(d.chang), ngay_dat: String(d.tao_luc).slice(0, 10), han_giao: d.han_giao,
       da_xong: cong(t.map((x) => x.nhap)), da_giao: d.chang >= 11 ? d.so_giao || xuat || sl : xuat,
       chi_tiet: (((ct.find((x) => x.don_id === d.id) || {}).chi_tiet) || []).filter((c) => c.so_luong > 0).map((c) => ({ mau: String(c.mau || ""), size: String(c.size || ""), so_luong: c.so_luong })) };
   }) };
