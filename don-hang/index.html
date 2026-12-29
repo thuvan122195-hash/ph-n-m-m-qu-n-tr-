@@ -128,7 +128,7 @@
   <div class="loc" id="thanhLoc">
     <button class="chip" type="button" data-loc="cuatoi" aria-pressed="false">Đơn tôi giữ</button>
     <button class="chip" type="button" data-loc="chamdo" aria-pressed="false">Chỉ đơn chấm đỏ</button>
-    <button class="chip" type="button" data-loc="maudoi" aria-pressed="false">Chưa lấy mẫu đối</button>
+    <button class="chip" type="button" data-loc="maudoi" aria-pressed="false">Cần lấy mẫu đối</button>
     <button class="chip" type="button" data-loc="xong" aria-pressed="false">Hiện đơn đã đóng</button>
     <select class="locvt" id="locVT" aria-label="Lọc theo vệ tinh"><option value="">Mọi vệ tinh</option></select>
     <input class="tim" id="tim" type="search" placeholder="Tìm mã đơn, khách, sản phẩm">
@@ -417,7 +417,7 @@
   // Mẫu đối: đơn nào cũng cần, để kiểm nhà may may đúng yêu cầu. Hiện trên thẻ từ Lên đơn SX tới QC.
   const duocMauDoi = () => ["toan_quyen", "dieu_phoi", "qc"].includes(ghe()), canMauDoi = (c) => c >= CHANG_CAT - 1 && c <= 8;
   const ngayLuc = (l) => ngayVN(new Date(Date.parse(l) + 7 * 3600000).toISOString().slice(0, 10));
-  const chuMauDoi = (d) => d.da_lay_mau_doi ? "Đã lấy mẫu đối" + (d.mau_doi_luc ? " · " + ngayLuc(d.mau_doi_luc) : "") + (d.mau_doi_ma ? " · " + d.mau_doi_ma : "") : "Chưa lấy mẫu đối";
+  const chuMauDoi = (d) => d.da_lay_mau_doi ? "Đã lấy mẫu đối" + (d.mau_doi_luc ? " · " + ngayLuc(d.mau_doi_luc) : "") + (d.mau_doi_ma ? " · " + d.mau_doi_ma : "") : "Cần lấy mẫu đối";
   async function tickMauDoi(id, co) { const moi = await db.sua(id, { da_lay_mau_doi: co }); dsDon = dsDon.map((x) => (x.id === moi.id ? moi : x)); bao((co ? "Đã đánh dấu lấy mẫu đối " : "Đã bỏ dấu mẫu đối ") + moi.ma_don); return moi; }
   // Mã sản phẩm là phần trước dấu "·"; đơn chưa tách mã thì tô cả tên.
   const toMa = (sp) => { const i = sp.indexOf(" · "); return i < 0 ? `<b class="masp">${esc(sp)}</b>` : `<b class="masp">${esc(sp.slice(0, i))}</b>${esc(sp.slice(i))}`; };
@@ -482,7 +482,7 @@
       const chuaIn = c === CHANG_CAT - 1 ? trongCot.filter((d) => !d.da_in_so_do).length : 0;
       if (chuaIn) cot.insertAdjacentHTML("beforeend", `<div class="sodo" style="border:0;border-radius:10px">Chưa in sơ đồ: ${chuaIn}/${trongCot.length} đơn</div>`);
       const chuaDoi = canMauDoi(c) ? trongCot.filter((d) => !d.da_lay_mau_doi).length : 0;
-      if (chuaDoi) cot.insertAdjacentHTML("beforeend", `<div class="sodo" style="border:0;border-radius:10px">Chưa lấy mẫu đối: ${chuaDoi}/${trongCot.length} đơn</div>`);
+      if (chuaDoi) cot.insertAdjacentHTML("beforeend", `<div class="sodo" style="border:0;border-radius:10px">Cần lấy mẫu đối: ${chuaDoi}/${trongCot.length} đơn</div>`);
       if (!trongCot.length) cot.insertAdjacentHTML("beforeend", '<div class="rong">Trống</div>');
       trongCot.forEach((d) => {
         const n = soNgay(d);
