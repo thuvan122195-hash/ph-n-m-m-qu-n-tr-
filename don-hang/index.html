@@ -76,6 +76,8 @@
   input, select, textarea { width:100%; padding:10px 12px; border:1px solid var(--vien); border-radius:10px; background:#fff; color:var(--chu); font-size:15px; font-weight:400; }
   textarea { min-height:64px; resize:vertical; }
   #fGhiChu { min-height:180px; line-height:1.55; overflow:hidden; }
+  .phieucat { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; overflow-wrap:anywhere; font-size:15px; font-weight:600; }
+  .phieucat b { font-size:22px; color:var(--loi); }
   #hopDon { width:min(720px, calc(100vw - 24px)); }
   input:disabled, select:disabled, textarea:disabled { background:#f7f3ee; color:var(--phu); }
   .khoi { border:1px solid var(--vien); border-radius:12px; padding:12px; display:grid; gap:8px; }
@@ -237,7 +239,10 @@
         <label>Khách nói gì<textarea id="fPhanHoi" placeholder="VD: form đẹp, muốn đặt thêm 50 cái · vải nhăn ở eo"></textarea></label>
       </div>
       <label class="tick" id="khuHoanTat"><input type="checkbox" id="fHoanTat"> Đóng đơn (xong hết, cất khỏi bảng)</label>
-      <label>Ghi chú<textarea id="fGhiChu"></textarea></label>
+      <div class="khoi" id="khuGhiChu">
+        <div class="phieucat"><b id="gcMa"></b><span id="gcSp"></span></div>
+        <label>Ghi chú, số lượng từng màu và size<textarea id="fGhiChu"></textarea></label>
+      </div>
       <div class="khoi" id="khuLichSu"><h4>Đơn đã đi qua</h4><ul class="ls" id="lichSu"></ul></div>
       <p class="ghichu" id="quyen"></p>
       <p class="loi" id="loiDon"></p>
@@ -500,7 +505,7 @@
         const b = document.createElement("button"); b.type = "button";
         b.className = "the " + d.uu_tien + (d.nguoi_giu === toi.id ? " cuatoi" : "");
         const khoa = (c === CHANG_CAT - 1 ? `<span class="khoa">🔑 ${[d.khoa_ky_thuat, d.khoa_vai, d.khoa_rap].filter(Boolean).length}/3</span>` : "") +
-          (() => { const g = giaoMay.filter((x) => x.don_id === d.id); if (!g.length) return "";
+          (() => { const g = giaoMay.filter((x) => x.don_id === d.id); if (!g.length) return c === 7 || c === 8 ? `<span class="trehan">Chưa ghi vệ tinh, QC chưa ghi được</span>` : "";
             const theoVT = {};
             g.forEach((x) => { const t = theoVT[x.ve_tinh_id] || (theoVT[x.ve_tinh_id] = { giao: 0, dat: 0 }); t.giao += x.so_luong_giao; t.dat += x.so_dat; });
             return `<span class="vtthe">🧵 Vệ tinh: ${Object.entries(theoVT).map(([id, t]) => {
@@ -563,6 +568,13 @@
 
   // Ô ghi chú tự cao theo nội dung, để thấy trọn số lượng cắt mà không phải cuộn trong ô
   function gianGhiChu() { const o = $("fGhiChu"); if (!o.offsetParent) return; const h = $("hopDon"), y = h.scrollTop; o.style.height = "auto"; o.style.height = o.scrollHeight + 2 + "px"; h.scrollTop = y; }
+  // Mã đơn nằm ngay trên số lượng màu, size: làm lệnh cắt chỉ cần chụp 1 hình (Sếp chốt 30/12/2026)
+  function veMaCat() {
+    const sl = $("fSoLuong").value;
+    $("gcMa").textContent = $("fMa").value.trim();
+    $("gcSp").textContent = [$("fSanPham").value.trim(), sl ? "Tổng " + sl + " cái" : ""].filter(Boolean).join(" · ");
+  }
+  ["fMa", "fSanPham", "fSoLuong"].forEach((i) => $(i).addEventListener("input", veMaCat));
   $("fGhiChu").addEventListener("input", gianGhiChu);
   addEventListener("resize", gianGhiChu);
 
@@ -592,6 +604,7 @@
     $("fPhanHoi").value = moi ? "" : (d.phan_hoi || "");
     $("fHoanTat").checked = !moi && d.hoan_tat;
     $("fGhiChu").value = moi ? "" : (d.ghi_chu || "");
+    veMaCat();
     $("loiDon").textContent = "";
 
     $("khuChuyen").classList.toggle("an", moi);
@@ -645,6 +658,10 @@
   const conOVT = (x) => x.so_luong_giao - x.so_dat;
   const tongQC = (x, k) => qcLan.filter((q) => q.giao_may_id === x.id).reduce((s, q) => s + (q[k] || 0), 0);
 
+  // Không ghi QC được thì nói rõ vì sao, đừng ẩn im lặng
+  const viSaoKhoaQC = (x) => conOVT(x) <= 0 ? "" : x.da_thanh_toan ? "Chưa ghi QC được: dòng này đang đánh dấu đã trả tiền công. Quản lý bỏ dấu ở trang Tiền gia công thì chỗ ghi QC hiện lại." :
+    duocGhiQC() ? "" : "Ghế QC hoặc Quản lý ghi lần QC ở đây.";
+
   function veGiaoMay() {
     const g = giaoMay.filter((x) => x.don_id === dangMo.id);
     const giao = g.reduce((s, x) => s + x.so_luong_giao, 0);
@@ -667,8 +684,9 @@
         `<div class="so">${con ? `Còn ở vệ tinh <b>${con}</b> cái (đang sửa / may lại)` : '<span class="datra">Đã đạt đủ số giao</span>'}${pct !== null ? ` · Đạt lần 1 <b>${pct}%</b> (${x.so_dat_lan1}/${x.so_kiem_lan1})` : ""}</div>` +
         (huMay + huVai ? `<div class="so">Xưởng cấp lại vải: <b>${huMay + huVai}</b> cái (${huMay} do may hỏng · ${huVai} do lỗi vải/cắt)</div>` : "") +
         `<div class="so">Tiền công: ${x.so_dat} cái đạt × ${tien(x.don_gia)} = <b>${tien(x.thanh_tien)}</b></div>` +
+        (viSaoKhoaQC(x) ? `<div class="so${x.da_thanh_toan ? " trehan" : ""}">${viSaoKhoaQC(x)}</div>` : "") +
         `<div class="hang">${con > 0 && !x.da_thanh_toan && duocGhiQC() ? `<button type="button" data-qc="${x.id}">+ Ghi lần nhận về / QC</button>` : ""}${duocGiaoVT() ? `<button type="button" data-gm="${x.id}">Sửa dòng giao</button>` : ""}</div></li>`;
-    }).join("") : '<li class="so">Chưa giao vệ tinh nào.</li>';
+    }).join("") : '<li class="so"><span class="trehan">Chưa ghi QC được vì đơn chưa có vệ tinh nào.</span> ' + (duocGiaoVT() ? "Bấm «+ Giao cho vệ tinh» bên dưới, lưu xong là có chỗ ghi lần QC." : "Nhờ Điều phối giao vệ tinh trong đơn này, xong là có chỗ ghi lần QC.") + "</li>";
     $("gmDs").querySelectorAll("[data-gm]").forEach((b) => b.addEventListener("click", () => moGM(giaoMay.find((x) => x.id === b.dataset.gm))));
     $("gmDs").querySelectorAll("[data-qc]").forEach((b) => b.addEventListener("click", () => moQC(giaoMay.find((x) => x.id === b.dataset.qc))));
   }
