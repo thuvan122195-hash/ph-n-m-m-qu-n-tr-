@@ -2,6 +2,7 @@
 // Lấy từ link: tồn cuối ngày 27/12 (đầu kỳ + nhập − xuất) và hàng NHẬP từ 28/12. Hàng XUẤT từ 28/12 do bot trừ theo sổ cắt × định mức,
 // link có ghi xuất thì chỉ so và báo lệch, không trừ thêm lần nữa.
 const { db } = require("./_db");
+const { maCu } = require("./_ten-vai");
 const THANG = "12/2026", MOC = 27, NAM_THANG = "2026-12-", DAU_KY = "PN-261228-1", NGUON = "Kiểm kho theo link";
 const chu = (v) => String(v == null ? "" : v).normalize("NFC").replace(/\s+/g, " ").trim();
 const bo = (s) => chu(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toUpperCase();
@@ -18,14 +19,14 @@ function docKho(tabs) {
   if (!o.slice(0, 3).some((r) => r.some((c) => chu(c).includes(THANG)))) throw new Error("Link không còn là bảng tháng " + THANG + ", chưa đụng gì tới kho.");
   const bao = [], xuat = new Map(), xuatMoi = new Map();
   for (const t of ten) if (t !== tong) for (const r of tabs[t]) {
-    const ma = bo(r[1]); if (!ma || ma === "MA SAN PHAM" || /NHAT KY/.test(bo(t))) continue;
+    const ma = bo(r[1]); if (!ma || ma === "MA SAN PHAM" || /NHAT KY|DAY KEO .*VAI|BANG DAY KEO|VAI - DAY KEO/.test(bo(t))) continue;
     for (let d = 1; d <= 31; d++) { const n = so(r[1 + d]); if (n) (d <= MOC ? xuat : xuatMoi).set(ma, ((d <= MOC ? xuat : xuatMoi).get(ma) || 0) + n); }
   }
   const ds = [], thay = new Set();
   for (const r of o.slice(h + 1)) {
     const tenSp = chu(r[0]), ma = chu(r[1]).toUpperCase(), nhom = bo(r[2]);
     if (!tenSp || !ma || /^CONG CU/.test(nhom) || BO_QUA.test(bo(tenSp))) continue;
-    const k = bo(ma), loai = nhom === "VAI" ? "vai" : nhom === "REN" ? "ren" : "phu_lieu", m = loai === "vai" && ma.match(/^([A-Z]*\d+)-(\d+)$/);
+    const k = bo(ma), loai = nhom === "VAI" ? "vai" : nhom === "REN" ? "ren" : "phu_lieu", m = loai === "vai" && ma.match(/^([A-Z]*\d+)-(\d+[A-Z]?)$/);
     if (thay.has(k)) { bao.push(ma + " có hai dòng trên link, chỉ lấy dòng đầu"); continue; } thay.add(k);
     const nhap = {}; let dau = so(r[3]) - (xuat.get(k) || 0), hong = isNaN(so(r[3]));
     for (let d = 1; d <= 31; d++) { const n = so(r[3 + d]); if (isNaN(n)) hong = true; else if (d <= MOC) dau += n; else if (n > 0) nhap[d] = tron(n); }
@@ -53,10 +54,12 @@ async function ghiPhieu(so_phieu, ngay, ghi_chu, can) { // can: Map vat_tu_id �
 
 async function napKho(tabs) {
   const { ds, bao } = docKho(tabs), khoa = (v) => v.ma_vai + "|" + (v.ma_mau || "");
-  const cot = "vat_tu?select=id,ma_vai,ma_mau,ten", co = new Map((await db(cot)).map((v) => [khoa(v), v]));
+  const cot = "vat_tu?select=id,ma_vai,ma_mau,ten,ghi_chu", dsCo = await db(cot), co = new Map(dsCo.map((v) => [khoa(v), v]));
+  // Link còn ghi mã trước khi đổi (18501-12) thì vẫn là cuộn đó, không tạo cuộn mới, không đổi tên lại.
+  const cu = new Set(); for (const x of ds) if (!co.has(khoa(x))) { const m = bo(x.ma_vai + x.ma_mau).replace(/[^A-Z0-9]/g, ""), v = dsCo.find((y) => maCu(y).includes(m)); if (v) { co.set(khoa(x), v); cu.add(x); } }
   const moi = ds.filter((x) => !co.has(khoa(x)));
   if (moi.length) { await db("vat_tu", { method: "POST", body: moi.map(({ loai, ma_vai, ma_mau, ten, don_vi }) => ({ loai, ma_vai, ma_mau, ten, don_vi })) }); for (const v of await db(cot)) co.set(khoa(v), v); }
-  for (const x of ds) { x.id = co.get(khoa(x)).id; if (co.get(khoa(x)).ten !== x.ten) await db("vat_tu?id=eq." + x.id, { method: "PATCH", body: { ten: x.ten } }); }
+  for (const x of ds) { x.id = co.get(khoa(x)).id; if (!cu.has(x) && co.get(khoa(x)).ten !== x.ten) await db("vat_tu?id=eq." + x.id, { method: "PATCH", body: { ten: x.ten } }); }
   let doi = await ghiPhieu(DAU_KY, NAM_THANG + "28", "Tồn cuối ngày 27/12/2026 theo link kho. Mã đang âm trên link để 0.", new Map(ds.filter((x) => x.dau > 0).map((x) => [x.id, x.dau])));
   for (let d = MOC + 1; d <= 31; d++) doi += await ghiPhieu("PN-LINK-2612" + d, NAM_THANG + d, "Hàng nhập ngày " + d + "/12 kho ghi trên link.", new Map(ds.filter((x) => x.nhap[d]).map((x) => [x.id, x.nhap[d]])));
   const daXuat = new Map();
